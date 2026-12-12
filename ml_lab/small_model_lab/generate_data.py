@@ -1,4 +1,9 @@
-"""Synthetic-only data generator for contextual field classification."""
+"""Generate difficult synthetic multilingual account/server records.
+
+The generator deliberately creates ambiguous numeric values, mixed layouts,
+website and administration URLs, and neighboring fields. No user files,
+production domains, credentials, or personal data are read.
+"""
 from __future__ import annotations
 
 import argparse
@@ -6,132 +11,438 @@ import json
 import random
 from pathlib import Path
 
-from .labels import SCHEMA_VERSION, TARGET_CLOSE, TARGET_OPEN
+from .labels import (
+    LABELS, SCHEMA_VERSION, TARGET_CLOSE, TARGET_OPEN,
+)
 
-ALIASES = {
-    "display_name": ["Name", "Full name", "Display name", "Contact name", "الاسم", "الاسم الكامل", "ФИО"],
-    "account_name": ["Account", "Account name", "الحساب", "اسم الحساب", "Аккаунт"],
-    "username": ["Username", "User name", "Login", "User", "Handle", "اسم المستخدم", "اسم الدخول", "Логин"],
-    "phone": ["Number", "Phone", "Phone number", "Mobile", "Mobile number", "Telephone", "Tel", "رقم الهاتف", "رقم الموبايل", "الهاتف", "Номер телефона"],
-    "email": ["Email", "Emails", "E-mail", "Email address", "Mail", "البريد الإلكتروني", "إيميلات", "Почта"],
-    "password": ["Password", "Passwords", "Pass", "Passcode", "PWD", "كلمة المرور", "كلمات المرور", "كلمة السر", "Пароль", "Пароли"],
-    "platform_id": ["ID", "User ID", "Account ID", "Platform ID", "UID", "Identifier", "معرف الحساب", "المعرف", "ID аккаунта"],
-    "url": ["URL", "Link", "Profile URL", "Profile link", "رابط الحساب", "Ссылка профиля"],
-    "platform": ["Platform", "Site", "Service", "المنصة", "الموقع", "Платформа"],
-    "other": ["Department code", "SNILS", "INN", "Address", "Document code", "رمز القسم", "رقم الوثيقة", "Код отдела"],
-    "unresolved": ["Value", "Data", "Entry", "Unknown field", "قيمة", "بيانات", "Значение"],
+LANGUAGE_WEIGHTS = (("en", 0.70), ("ru", 0.22), ("ar", 0.08))
+
+TRAIN_ALIASES = {
+    "display_name": {
+        "en": ["Name", "Full name", "Contact name", "Display name", "First and last name"],
+        "ru": ["Имя", "Полное имя", "ФИО", "Имя владельца"],
+        "ar": ["الاسم", "الاسم الكامل", "اسم صاحب الحساب"],
+    },
+    "account_name": {
+        "en": ["Account", "Account name", "Account title", "Profile name"],
+        "ru": ["Аккаунт", "Имя аккаунта", "Название учетной записи"],
+        "ar": ["الحساب", "اسم الحساب", "عنوان الحساب"],
+    },
+    "username": {
+        "en": ["Username", "User name", "Login", "User ID name", "Handle"],
+        "ru": ["Логин", "Имя пользователя", "Имя входа", "Никнейм"],
+        "ar": ["اسم المستخدم", "اسم الدخول", "المعرف المستخدم"],
+    },
+    "phone": {
+        "en": ["Phone", "Phone number", "Number", "Mobile", "Mobile number", "Telephone", "Tel"],
+        "ru": ["Телефон", "Номер телефона", "Мобильный телефон", "Мобильный"],
+        "ar": ["الهاتف", "رقم الهاتف", "رقم الموبايل", "الجوال"],
+    },
+    "email": {
+        "en": ["Email", "E-mail", "Email address", "Mail", "Emails"],
+        "ru": ["Почта", "Электронная почта", "Email", "Адрес почты"],
+        "ar": ["البريد", "البريد الإلكتروني", "الإيميل", "عناوين البريد"],
+    },
+    "password": {
+        "en": ["Password", "Passwords", "Pass", "Passcode", "PWD", "Secret"],
+        "ru": ["Пароль", "Пароли", "Код доступа", "Секрет"],
+        "ar": ["كلمة المرور", "كلمات المرور", "كلمة السر", "رمز الدخول"],
+    },
+    "platform_id": {
+        "en": ["ID", "User ID", "Account ID", "Platform ID", "UID", "Profile ID"],
+        "ru": ["ID", "Идентификатор", "ID аккаунта", "ID пользователя"],
+        "ar": ["المعرف", "معرف الحساب", "معرف المستخدم", "رقم الحساب"],
+    },
+    "url": {
+        "en": ["URL", "Profile URL", "Profile link", "Account link", "Link"],
+        "ru": ["Ссылка", "Ссылка профиля", "Ссылка аккаунта"],
+        "ar": ["الرابط", "رابط الحساب", "رابط الملف الشخصي"],
+    },
+    "website_url": {
+        "en": ["Website", "Website URL", "Site", "Site URL", "Homepage", "Web address"],
+        "ru": ["Сайт", "Адрес сайта", "Главная страница", "Веб-сайт"],
+        "ar": ["الموقع", "رابط الموقع", "الموقع الإلكتروني", "الصفحة الرئيسية"],
+    },
+    "admin_url": {
+        "en": ["Admin URL", "Admin panel", "Admin panel URL", "Control panel", "CMS login", "Administrator page"],
+        "ru": ["Админка", "Панель администратора", "Вход администратора", "Ссылка админки"],
+        "ar": ["لوحة الإدارة", "رابط لوحة الإدارة", "لوحة تحكم المدير", "صفحة دخول الإدارة"],
+    },
+    "platform": {
+        "en": ["Platform", "Network", "Service", "Social network"],
+        "ru": ["Платформа", "Сервис", "Социальная сеть"],
+        "ar": ["المنصة", "الخدمة", "الشبكة الاجتماعية"],
+    },
+    "ip_address": {
+        "en": ["IP", "IP address", "Server IP", "Host IP"],
+        "ru": ["IP", "IP-адрес", "Адрес сервера"],
+        "ar": ["IP", "عنوان IP", "عنوان الخادم"],
+    },
+    "port": {
+        "en": ["Port", "Port number", "Service port"],
+        "ru": ["Порт", "Номер порта"],
+        "ar": ["المنفذ", "رقم المنفذ"],
+    },
+    "role": {
+        "en": ["Role", "Account role", "Access level", "Permission", "Account type"],
+        "ru": ["Роль", "Права доступа", "Тип учетной записи"],
+        "ar": ["الصلاحية", "الدور", "نوع الحساب", "مستوى الوصول"],
+    },
+    "server": {
+        "en": ["Server", "Host", "Hostname", "Server host"],
+        "ru": ["Сервер", "Имя хоста", "Хост"],
+        "ar": ["الخادم", "اسم المضيف", "المضيف"],
+    },
+    "other": {
+        "en": ["Department code", "Document number", "Reference", "Customer code", "Region code"],
+        "ru": ["Код отдела", "Номер документа", "Справочный код"],
+        "ar": ["رمز القسم", "رقم الوثيقة", "رقم مرجعي", "رمز المنطقة"],
+    },
+    "unresolved": {
+        "en": ["Extra", "Metadata", "Details", "Value", "Note"],
+        "ru": ["Дополнительно", "Данные", "Примечание", "Значение"],
+        "ar": ["إضافي", "بيانات", "ملاحظات", "قيمة"],
+    },
 }
 
-FIRST_NAMES = ["Ivan", "Elena", "Maksim", "Sara", "Nadia", "Omar", "Lina", "Alex"]
-LAST_NAMES = ["Example", "Sample", "Demo", "Testov", "Fiction"]
+# These phrases are excluded from training. The OOD test checks whether the
+# classifier learned field meaning instead of memorizing a short alias list.
+OOD_ALIASES = {
+    "display_name": {
+        "en": ["Account holder", "Owner", "Registrant"],
+        "ru": ["Владелец записи", "Зарегистрированное лицо"],
+        "ar": ["مالك السجل", "صاحب الملف"],
+    },
+    "account_name": {
+        "en": ["Workspace label", "Account caption"],
+        "ru": ["Название профиля", "Подпись аккаунта"],
+        "ar": ["تسمية الحساب", "اسم مساحة العمل"],
+    },
+    "username": {
+        "en": ["Sign-in name", "User handle", "Authentication name"],
+        "ru": ["Имя авторизации", "Идентификатор входа"],
+        "ar": ["معرف تسجيل الدخول", "اسم التعريف"],
+    },
+    "phone": {
+        "en": ["Cell", "Contact number", "Subscriber line"],
+        "ru": ["Контактный номер", "Абонентский номер"],
+        "ar": ["رقم الاتصال", "خط المشترك"],
+    },
+    "email": {
+        "en": ["Mailbox", "Electronic address"],
+        "ru": ["Почтовый адрес", "Электронный адрес"],
+        "ar": ["عنوان المراسلة", "صندوق البريد"],
+    },
+    "password": {
+        "en": ["Credential", "Secret key", "Authentication code"],
+        "ru": ["Учетный секрет", "Ключ доступа"],
+        "ar": ["بيانات الاعتماد", "المفتاح السري"],
+    },
+    "platform_id": {
+        "en": ["Member reference", "External identifier"],
+        "ru": ["Внешний идентификатор", "Номер участника"],
+        "ar": ["المعرف الخارجي", "رقم العضوية"],
+    },
+    "url": {
+        "en": ["Profile address", "Public page"],
+        "ru": ["Адрес профиля", "Публичная страница"],
+        "ar": ["عنوان الملف", "الصفحة العامة"],
+    },
+    "website_url": {
+        "en": ["Web property", "Root site", "Public website"],
+        "ru": ["Веб-ресурс", "Адрес веб-страницы"],
+        "ar": ["عنوان النطاق", "الموقع العام"],
+    },
+    "admin_url": {
+        "en": ["Back office", "Management console", "Operator interface"],
+        "ru": ["Служебная консоль", "Интерфейс управления"],
+        "ar": ["واجهة المشرف", "بوابة التحكم"],
+    },
+    "platform": {
+        "en": ["Provider", "Application", "Network name"],
+        "ru": ["Поставщик", "Приложение", "Название сети"],
+        "ar": ["مزود الخدمة", "اسم التطبيق"],
+    },
+    "ip_address": {
+        "en": ["Node address", "Network address"],
+        "ru": ["Сетевой адрес", "Адрес узла"],
+        "ar": ["عنوان العقدة", "عنوان الشبكة"],
+    },
+    "port": {
+        "en": ["TCP endpoint", "Listener", "Socket"],
+        "ru": ["Сетевой порт", "Точка подключения"],
+        "ar": ["نقطة الاتصال", "منفذ الخدمة"],
+    },
+    "role": {
+        "en": ["Privilege group", "Permission class"],
+        "ru": ["Группа полномочий", "Уровень привилегий"],
+        "ar": ["مجموعة الصلاحيات", "رتبة الوصول"],
+    },
+    "server": {
+        "en": ["Machine", "Node", "Endpoint host"],
+        "ru": ["Машина", "Узел", "Сетевой узел"],
+        "ar": ["الجهاز المضيف", "العقدة"],
+    },
+    "other": {
+        "en": ["Batch reference", "Inventory tag"],
+        "ru": ["Учетная метка", "Регистрационный код"],
+        "ar": ["وسم السجل", "رمز التصنيف"],
+    },
+    "unresolved": {
+        "en": ["Unmapped item", "Unclassified field"],
+        "ru": ["Неопознанное поле", "Без категории"],
+        "ar": ["عنصر غير مصنف", "حقل غير معروف"],
+    },
+}
+
+FIRST_NAMES = ["Ivan", "Elena", "Maksim", "Sara", "Nadia", "Omar", "Lina", "Alex", "Mila", "Daniel"]
+LAST_NAMES = ["Example", "Sample", "Demo", "Testov", "Fiction", "Mock"]
 AR_NAMES = ["سامي تجريبي", "ليلى اختبار", "عمر افتراضي", "نورا مثال"]
-RU_NAMES = ["Иван Примеров", "Елена Тестова", "Максим Образцов"]
-PLATFORMS = ["Telegram", "VK", "Instagram", "ExampleNet", "DemoForum"]
-SEPARATORS = [": ", " = ", " -> ", " : ", "\t", " :: ", " => "]
-JOINERS = [" | ", " ; ", "    ", "\n", "  /  "]
+RU_NAMES = ["Иван Примеров", "Елена Тестова", "Максим Образцов", "Анна Учебная"]
+PLATFORMS = ["Telegram", "VK", "Instagram", "DemoForum", "ExampleNet", "MatrixDemo"]
+ROLES = ["admin", "administrator", "root", "moderator", "support", "operator", "member", "user", "viewer"]
+SEPARATORS = [": ", " = ", " -> ", " : ", "\t", " :: ", " => ", " - ", " | "]
+RECORD_FORMATS = ["plain", "ini", "jsonish", "pipe", "tab", "multiline", "mixed"]
+ROW_JOINERS = [" | ", " ; ", "\t", "\n", "    ", "  /  "]
+ADMIN_PATHS = [
+    "/admin", "/admin/", "/admin.php", "/administrator",
+    "/wp-admin", "/control", "/panel/login", "/manage/console",
+    "/backend/sign-in", "/cpanel", "/operator",
+]
+WEBSITE_PATHS = ["/", "/home", "/about", "/shop", "/portal", "/catalog", "/news"]
+PROFILE_PATHS = ["/profile/demo", "/users/sample", "/u/example", "/account/view"]
+
+
+def choose_language(rng: random.Random) -> str:
+    roll = rng.random()
+    total = 0.0
+    for language, weight in LANGUAGE_WEIGHTS:
+        total += weight
+        if roll < total:
+            return language
+    return "ar"
+
+
+def _aliases(field: str, language: str, ood: bool = False) -> list[str]:
+    table = OOD_ALIASES if ood else TRAIN_ALIASES
+    aliases = table[field].get(language) or table[field]["en"]
+    return aliases
 
 
 def make_value(rng: random.Random, field: str, index: int) -> str:
     if field == "display_name":
-        if rng.random() < 0.3:
+        if rng.random() < 0.30:
             return rng.choice(FIRST_NAMES + AR_NAMES + RU_NAMES)
         return f"{rng.choice(FIRST_NAMES)} {rng.choice(LAST_NAMES)}"
     if field == "account_name":
-        return f"Demo account {index % 10000:04d}"
+        return rng.choice(["Demo", "Sample", "Training", "Example"]) + f" account {index % 100000:05d}"
     if field == "username":
-        return f"sample_user_{index % 100000:05d}"
+        return rng.choice(["demo_user", "sample_login", "test.operator", "account"]) + f"_{index % 100000:05d}"
     if field == "phone":
         digits = rng.randint(10000000, 99999999)
-        return f"+999 {digits:08d}" if rng.random() < 0.75 else f"00 999 {digits:08d}"
+        style = rng.randrange(4)
+        if style == 0:
+            return f"+999 {digits:08d}"
+        if style == 1:
+            return f"+999-{digits:04d}-{digits % 10000:04d}"
+        if style == 2:
+            return f"00999{digits:08d}"
+        return f"+999 ({digits:04d}) {digits % 10000:04d}"
     if field == "email":
-        return f"person{index % 100000:05d}@example.invalid"
+        local = rng.choice(["person", "contact", "demo.user", "sample", "admin.demo"])
+        return f"{local}{index % 100000:05d}@example.invalid"
     if field == "password":
+        # Keep numeric-only secrets common enough to challenge numeric IDs.
         return rng.choice([
             f"{rng.randint(10000000, 99999999)}",
+            f"{rng.randint(100000, 999999)}",
             f"QWE{rng.randint(1000, 9999)}ZZ",
-            f"DemoOnly-{rng.randint(10000, 99999)}",
+            f"DemoOnly-{rng.randint(10000, 99999)}!",
             f"ZX{rng.randint(100000, 999999)}",
+            f"Mock!{rng.randint(100, 999)}-{rng.randint(100, 999)}",
         ])
     if field == "platform_id":
-        return f"{rng.randint(100000, 99999999)}"
+        return rng.choice([
+            f"{rng.randint(10000000, 99999999)}",
+            f"UID-{rng.randint(100000, 999999)}",
+            f"ACCT{rng.randint(100000, 999999)}",
+        ])
     if field == "url":
-        return f"https://example.invalid/profile/demo_{index % 100000:05d}"
+        return f"https://social.example.invalid{rng.choice(PROFILE_PATHS)}/{index % 100000:05d}"
+    if field == "website_url":
+        host = rng.choice(["portal", "shop", "account", "www", "service"])
+        path = rng.choice(WEBSITE_PATHS)
+        return f"https://{host}-{index % 97:02d}.example.invalid{path}"
+    if field == "admin_url":
+        host = rng.choice(["admin", "manage", "console", "control"])
+        path = rng.choice(ADMIN_PATHS)
+        return rng.choice([
+            f"https://{host}.example.invalid{path}",
+            f"https://site-{index % 97:02d}.example.invalid:8443{path}",
+            f"http://192.0.2.{rng.randint(1, 254)}:8080{path}",
+            path,
+        ])
     if field == "platform":
         return rng.choice(PLATFORMS)
+    if field == "ip_address":
+        block = rng.choice(["192.0.2", "198.51.100", "203.0.113"])
+        return f"{block}.{rng.randint(1, 254)}"
+    if field == "port":
+        return str(rng.choice([22, 80, 443, 8080, 8443, 3000, 3306, 5432, 27017, rng.randint(1000, 65000)]))
+    if field == "role":
+        return rng.choice(ROLES)
+    if field == "server":
+        return rng.choice([
+            f"srv-{index % 500:03d}.example.invalid",
+            f"node-{index % 500:03d}.internal.invalid",
+            f"host-{index % 300:03d}",
+        ])
     if field == "other":
-        return rng.choice([f"{rng.randint(100000, 999999)}", f"FICT-{rng.randint(1000, 9999)}", "Example District, Demo City"])
+        return rng.choice([
+            f"{rng.randint(100000, 999999)}",
+            f"REF-{rng.randint(1000, 9999)}",
+            f"DOC-{rng.randint(100000, 999999)}",
+            "Example District",
+        ])
     if field == "unresolved":
-        return rng.choice([f"{rng.randint(100000, 999999)}", "unlabelled sample", "UNKNOWN-DEMO-17"])
+        return rng.choice([
+            f"{rng.randint(100000, 999999)}",
+            "unlabelled sample",
+            "UNKNOWN-DEMO-17",
+            "Admin",
+        ])
     raise ValueError(f"Unknown field: {field}")
 
 
-def render_pair(rng: random.Random, field: str, index: int) -> tuple[str, str]:
-    alias = rng.choice(ALIASES[field])
+def render_pair(
+    rng: random.Random,
+    field: str,
+    index: int,
+    language: str,
+    ood_alias: bool = False,
+    target: bool = False,
+    format_name: str | None = None,
+) -> tuple[str, str]:
+    alias = rng.choice(_aliases(field, language, ood_alias))
     value = make_value(rng, field, index)
-    return alias + rng.choice(SEPARATORS) + f"{TARGET_OPEN}{value}{TARGET_CLOSE}", value
+    shown = f"{TARGET_OPEN}{value}{TARGET_CLOSE}" if target else value
+    format_name = format_name or rng.choice(RECORD_FORMATS)
+    if format_name == "jsonish":
+        return f'"{alias}": "{shown}"', value
+    if format_name == "ini":
+        return f"[record] {alias} = {shown}", value
+    if format_name == "pipe":
+        return f"{alias} | {shown}", value
+    if format_name == "tab":
+        return f"{alias}\t{shown}", value
+    if format_name == "multiline":
+        return f"{alias}\n  {shown}", value
+    if format_name == "mixed":
+        return f"{alias}{rng.choice(SEPARATORS)}{shown}", value
+    return alias + rng.choice(SEPARATORS) + shown, value
 
 
-def challenge_sample(rng: random.Random, index: int) -> dict:
-    # Deliberately hard: numeric phone, numeric password and numeric auxiliary ID
-    # share one record with two email values; only one candidate is tagged.
-    fields = [
-        ("Name: ", f"Test Person {index % 10000:04d}", "display_name"),
-        ("Number: ", f"+999 {rng.randint(10000000, 99999999):08d}", "phone"),
-        ("Passwords: ", f"{rng.randint(10000000, 99999999)}", "password"),
-        ("Department code: ", f"{rng.randint(100000, 999999)}", "other"),
-        ("Emails: ", f"alpha{index}@example.invalid", "email"),
-        ("Emails: ", f"beta{index}@example.invalid", "email"),
+def _make_admin_composite(rng: random.Random, index: int, language: str, ood_alias: bool) -> dict:
+    # The same file contains public-site URLs and management URLs; the model
+    # must use field context instead of classifying every URL as one category.
+    selected = [
+        "website_url", "admin_url", "username", "password",
+        "ip_address", "port", "role", "email", "platform_id",
     ]
-    target = (index // 6) % len(fields)
-    parts = []
-    for position, (prefix, value, _) in enumerate(fields):
-        shown = f"{TARGET_OPEN}{value}{TARGET_CLOSE}" if position == target else value
-        parts.append(prefix + shown)
+    target_field = selected[index % len(selected)]
+    pairs = []
+    target_value = ""
+    for field in selected:
+        line, value = render_pair(
+            rng, field, index + rng.randint(0, 9999), language,
+            ood_alias=ood_alias and field == target_field,
+            target=field == target_field,
+            format_name=rng.choice(["plain", "jsonish", "pipe", "ini", "multiline"]),
+        )
+        pairs.append(line)
+        if field == target_field:
+            target_value = value
+    rng.shuffle(pairs)
+    text = rng.choice(["\n", " | ", "\t", " ; "]).join(pairs)
     return {
-        "text": " | ".join(parts),
-        "label": fields[target][2],
-        "target_value": fields[target][1],
+        "text": text,
+        "label": target_field,
+        "target_value": target_value,
+        "language": language,
         "schema_version": SCHEMA_VERSION,
-        "case": "number-passwords-department-multiple-emails",
+        "case": "website-admin-server-composite",
+        "ood_alias": ood_alias,
     }
 
 
-def make_sample(rng: random.Random, index: int, split: str) -> dict:
-    if split == "challenge" and index % 6 == 0:
-        return challenge_sample(rng, index)
+def make_sample(rng: random.Random, index: int, split: str, field: str) -> dict:
+    language = choose_language(rng)
+    ood_alias = split == "ood"
+    if split in {"test", "validation"} and rng.random() < 0.18:
+        return _make_admin_composite(rng, index, language, ood_alias=(split == "test" and rng.random() < 0.5))
 
-    field = rng.choice(list(ALIASES))
-    pair, value = render_pair(rng, field, index)
-    if rng.random() < 0.65:
-        other_fields = [key for key in ALIASES if key != field]
-        neighbors = []
-        for neighbor in rng.sample(other_fields, rng.randint(1, 3)):
-            alias = rng.choice(ALIASES[neighbor])
-            neighbor_value = make_value(rng, neighbor, index + rng.randint(1, 9999))
-            neighbors.append(alias + rng.choice(SEPARATORS) + neighbor_value)
-        position = rng.randrange(len(neighbors) + 1)
-        parts = neighbors[:position] + [pair] + neighbors[position:]
-        text = rng.choice(JOINERS).join(parts)
+    target_format = rng.choice(RECORD_FORMATS)
+    target_pair, value = render_pair(
+        rng, field, index, language,
+        ood_alias=ood_alias,
+        target=True,
+        format_name=target_format,
+    )
+
+    neighbor_count = rng.randint(2, 7) if split in {"test", "ood"} else rng.randint(1, 5)
+    other_fields = [name for name in LABELS[1:] if name != field]
+    neighbors = []
+    for neighbor_index in range(neighbor_count):
+        neighbor_field = rng.choice(other_fields)
+        neighbor_language = language if rng.random() < 0.82 else choose_language(rng)
+        pair, _ = render_pair(
+            rng, neighbor_field, index + rng.randint(1, 90000),
+            neighbor_language,
+            ood_alias=False,
+            target=False,
+        )
+        neighbors.append(pair)
+
+    position = rng.randrange(len(neighbors) + 1)
+    parts = neighbors[:position] + [target_pair] + neighbors[position:]
+    if split in {"test", "ood"}:
+        joiner = rng.choice(["\n", " | ", "\t", " ; ", " || ", "    "])
     else:
-        text = pair
+        joiner = rng.choice(ROW_JOINERS)
+    text = joiner.join(parts)
 
-    if field == "email" and rng.random() < 0.5:
-        extra = f"alt{index % 100000:05d}@example.invalid"
+    # Add realistic noise and a few unlabeled fragments, without changing
+    # which exact candidate is annotated as the training target.
+    if rng.random() < 0.25:
+        text += rng.choice(["\nStatus: active", " ; source=synthetic", " | imported=true", "\n---"])
+    if field == "email" and rng.random() < 0.35:
+        extra_email = f"alternate{index % 100000:05d}@example.invalid"
         insert_at = text.find(TARGET_CLOSE) + len(TARGET_CLOSE)
-        text = text[:insert_at] + rng.choice([" ; ", ", ", " | "]) + extra + text[insert_at:]
+        text = text[:insert_at] + rng.choice([" ; ", ", ", " | "]) + extra_email + text[insert_at:]
 
     return {
         "text": text,
         "label": field,
         "target_value": value,
+        "language": language,
         "schema_version": SCHEMA_VERSION,
-        "case": "synthetic-context-candidate",
+        "case": "synthetic-multilingual-context",
+        "ood_alias": ood_alias,
     }
 
 
 def generate_samples(count: int, seed: int, split: str) -> list[dict]:
+    if split not in {"train", "validation", "test", "ood"}:
+        raise ValueError(f"Unknown split: {split}")
     rng = random.Random(seed)
-    return [make_sample(rng, seed * 100000 + index, split) for index in range(count)]
+    fields = LABELS[1:] * ((count + len(LABELS[1:]) - 1) // len(LABELS[1:]))
+    rng.shuffle(fields)
+    samples = [
+        make_sample(rng, seed * 100000 + i, split, fields[i])
+        for i in range(count)
+    ]
+    rng.shuffle(samples)
+    return samples
 
 
 def write_jsonl(samples: list[dict], destination: Path) -> None:
@@ -143,9 +454,10 @@ def write_jsonl(samples: list[dict], destination: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--train", type=int, default=8000)
-    parser.add_argument("--validation", type=int, default=1000)
-    parser.add_argument("--test", type=int, default=1200)
+    parser.add_argument("--train", type=int, default=24000)
+    parser.add_argument("--validation", type=int, default=3400)
+    parser.add_argument("--test", type=int, default=5100)
+    parser.add_argument("--ood", type=int, default=5100)
     parser.add_argument("--seed", type=int, default=20261212)
     parser.add_argument("--output", type=Path, default=Path("artifacts/data"))
     args = parser.parse_args()
@@ -153,14 +465,17 @@ def main() -> None:
     splits = {
         "train": generate_samples(args.train, args.seed, "train"),
         "validation": generate_samples(args.validation, args.seed + 1, "validation"),
-        "test": generate_samples(args.test, args.seed + 2, "challenge"),
+        "test": generate_samples(args.test, args.seed + 2, "test"),
+        "ood": generate_samples(args.ood, args.seed + 3, "ood"),
     }
     for name, samples in splits.items():
         write_jsonl(samples, args.output / f"{name}.jsonl")
         counts = {}
+        languages = {}
         for sample in samples:
             counts[sample["label"]] = counts.get(sample["label"], 0) + 1
-        print(f"{name}: {len(samples)} candidates; labels={json.dumps(counts, ensure_ascii=False)}")
+            languages[sample["language"]] = languages.get(sample["language"], 0) + 1
+        print(f"{name}: {len(samples)} candidates; languages={json.dumps(languages)}; labels={json.dumps(counts)}")
 
 
 if __name__ == "__main__":
