@@ -150,12 +150,12 @@ test("recognizes a country calling code without plus only when national length f
 
 test("profiles multiple file templates and flags shared identifiers without merging", () => {
   const labelled = engine.parseText(
-    "Username: same_user\\nPassword: DemoPass1\\n\\nUsername: other_user\\nPassword: DemoPass2",
+    "Username: same_user\nPassword: DemoPass1\n\nUsername: other_user\nPassword: DemoPass2",
     "labelled.txt",
     "YE"
   );
   const delimited = engine.parseText(
-    "Ahmed | same_user | 928371 | 771234567 | https://example.test/ahmed\\nSara | sara_90 | 839201 | 772345678 | https://example.test/sara",
+    "Ahmed | same_user | 928371 | 771234567 | https://example.test/ahmed\nSara | sara_90 | 839201 | 772345678 | https://example.test/sara",
     "rows.txt",
     "YE"
   );
