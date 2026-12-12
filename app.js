@@ -93,6 +93,7 @@ function classify(raw,region,index,total){
  const ph=detectPhone(v,region);if(ph&&ph.confidence>=.84)return{type:"phone",confidence:ph.confidence,phone:ph};
  if(/^@[A-Za-z0-9_.]{2,40}$/.test(v))return{type:"username",confidence:.96};
  if(/^\+?\d[\d\s().-]{6,}$/.test(v))return ph?{type:"phone",confidence:ph.confidence,phone:ph}:{type:"platform_id",confidence:.58};
+ if(/^[A-Z][a-z]{2,25}$/.test(v)&&index===0&&total>1)return{type:"display_name",confidence:.68};
  if(/^[A-Za-z0-9._-]{3,40}$/.test(v)&&/[A-Za-z]/.test(v)){
   if(/[A-Z]/.test(v)&&/\d/.test(v)&&v.length>=8&&index===total-1)return{type:"password",confidence:.62};
   return{type:"username",confidence:.78};
