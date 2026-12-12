@@ -5,7 +5,7 @@ import unittest
 import torch
 
 from small_model_lab.generate_data import (
-    OOD_ALIASES, TRAIN_ALIASES, generate_samples,
+    OOD_ALIASES, OOD_VALIDATION_ALIASES, TRAIN_ALIASES, generate_samples,
 )
 from small_model_lab.inference import encode_candidate
 from small_model_lab.labels import (
@@ -65,11 +65,14 @@ class SyntheticCandidateTests(unittest.TestCase):
             self.assertEqual(item["text"].count(TARGET_OPEN), 1)
             self.assertEqual(item["text"].count(TARGET_CLOSE), 1)
 
-    def test_ood_aliases_are_separate_from_training_aliases(self):
+    def test_ood_and_calibration_aliases_are_disjoint_from_training_and_each_other(self):
         for field in LABELS[1:]:
             for language, aliases in OOD_ALIASES[field].items():
                 training = set(TRAIN_ALIASES[field].get(language, []))
+                calibration = set(OOD_VALIDATION_ALIASES[field].get(language, []))
                 self.assertTrue(set(aliases).isdisjoint(training))
+                self.assertTrue(calibration.isdisjoint(training))
+                self.assertTrue(set(aliases).isdisjoint(calibration))
 
     def test_numeric_password_phone_port_and_identifier_are_all_generated(self):
         samples = generate_samples(3000, 222, "train")
