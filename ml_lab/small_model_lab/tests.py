@@ -91,7 +91,7 @@ class SyntheticCandidateTests(unittest.TestCase):
         website_values = [item["target_value"] for item in samples if item["label"] == "website_url"]
         self.assertTrue(admin_values)
         self.assertTrue(website_values)
-        self.assertTrue(all(".invalid" in value or value.startswith("/") for value in admin_values))
+        self.assertTrue(all(".invalid" in value or value.startswith("/") or "192.0.2." in value for value in admin_values))
         self.assertTrue(all(".invalid" in value for value in website_values))
 
     def test_utf8_encoding_has_separate_target_start_and_end_ids(self):
@@ -121,7 +121,9 @@ class ModelShapeTests(unittest.TestCase):
             "Number: <VALUE>+99912345678</VALUE> | Passwords: 12345678",
             "Admin panel: <VALUE>https://admin.example.invalid/wp-admin</VALUE>",
         ]
-        inputs = torch.tensor([encode_candidate(text) for text in texts], dtype=torch.long)
+        encoded = [encode_candidate(text) for text in texts]
+        max_length = max(len(row) for row in encoded)
+        inputs = torch.tensor([row + [0] * (max_length - len(row)) for row in encoded], dtype=torch.long)
         output = model(inputs)
         self.assertEqual(tuple(output.shape), (2, len(LABELS)))
 
