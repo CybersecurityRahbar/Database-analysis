@@ -561,6 +561,6 @@ async function init(){
  $("recordModal").addEventListener("click",e=>{if(e.target===$("recordModal"))$("recordModal").classList.remove("open");});
  loadPhoneEngine();
 }
-window.DatabaseAnalyzerEngine=Object.freeze({parseText,parseRows:rowsToRecords,jsonToRecords,inferTextColumnHints,detectPhone,fieldFromLabel,splitLine,guessPlatform});
+window.DatabaseAnalyzerEngine=Object.freeze({parseText,parseRows:rowsToRecords,jsonToRecords,inferTextColumnHints,inspectImportBatch,detectPhone,fieldFromLabel,splitLine,guessPlatform});
 document.addEventListener("DOMContentLoaded",init);
 })();
