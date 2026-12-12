@@ -41,6 +41,16 @@ def collate_batch(items):
     return input_ids, targets
 
 
+def encode_text_batch(texts: list[str]) -> torch.Tensor:
+    from .metrics import encode_marked_text
+    rows = [encode_marked_text(text) for text in texts]
+    max_length = max(len(row) for row in rows)
+    return torch.tensor(
+        [row + [0] * (max_length - len(row)) for row in rows],
+        dtype=torch.long,
+    )
+
+
 def predict_samples(model, samples, device, batch_size=128):
     dataset = CandidateDataset(samples)
     loader = DataLoader(dataset, batch_size=batch_size, shuffle=False, collate_fn=collate_batch)
@@ -80,11 +90,10 @@ def choose_confidence_threshold(model, known_validation, ood_validation, device)
 
 def export_onnx(model, destination: Path) -> None:
     model.eval().cpu()
-    from .metrics import encode_marked_text
-    dummy = torch.tensor([
-        encode_marked_text('Number: <VALUE>+99912345678</VALUE> | Passwords: 12345678'),
-        encode_marked_text('Admin panel: <VALUE>https://admin.example.invalid/wp-admin</VALUE>'),
-    ], dtype=torch.long)
+    dummy = encode_text_batch([
+        'Number: <VALUE>+99912345678</VALUE> | Passwords: 12345678',
+        'Admin panel: <VALUE>https://admin.example.invalid/wp-admin</VALUE>',
+    ])
     if dummy.shape[1] < 4:
         raise RuntimeError("Invalid ONNX export probe")
     torch.onnx.export(
@@ -216,14 +225,13 @@ def main() -> None:
             raise RuntimeError("Model export exceeded the approved 20 MiB limit")
         import onnx
         import onnxruntime as ort
-        from .metrics import encode_marked_text
         graph = onnx.load(str(onnx_path))
         onnx.checker.check_model(graph)
         session = ort.InferenceSession(str(onnx_path), providers=["CPUExecutionProvider"])
-        probe = torch.tensor([
-            encode_marked_text("Number: <VALUE>+99912345678</VALUE> | Passwords: 12345678"),
-            encode_marked_text("Admin panel: <VALUE>https://admin.example.invalid/wp-admin</VALUE>"),
-        ], dtype=torch.long)
+        probe = encode_text_batch([
+            "Number: <VALUE>+99912345678</VALUE> | Passwords: 12345678",
+            "Admin panel: <VALUE>https://admin.example.invalid/wp-admin</VALUE>",
+        ])
         with torch.no_grad():
             reference = model.cpu()(probe).numpy()
         actual = session.run(["logits"], {"input_ids": probe.numpy()})[0]
