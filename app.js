@@ -300,7 +300,7 @@ async function readOne(file){
 function updateStats(){
  const a=state.records,has=k=>a.filter(r=>r[k]).length;
  $("statRecords").textContent=a.length;$("statPhones").textContent=has("phone");$("statAccounts").textContent=a.filter(r=>r.username||r.email||r.account_name).length;$("statPasswords").textContent=has("password");$("statReview").textContent=a.filter(r=>r.review_status!=="ready").length;$("statFiles").textContent=state.files.length;$("workspaceCount").textContent=a.length+" سجل";
- ["exportCsv","exportJson","clearAll"].forEach(id=>$(id).disabled=!a.length);
+ ["exportCsv","exportJson","clearAll","scanDuplicates"].forEach(id=>$(id).disabled=!a.length);
 }
 function view(name){document.querySelectorAll("[data-view]").forEach(x=>x.classList.toggle("active",x.dataset.view===name));document.querySelectorAll("[data-panel]").forEach(x=>x.classList.toggle("hidden",x.dataset.panel!==name));if(name==="database")renderDb();if(name==="review")renderReview();}
 function filteredRecords(){const q=norm($("databaseSearch").value),f=$("fieldFilter").value,s=$("statusFilter").value;return state.records.filter(r=>{if(s==="review"&&r.review_status==="ready")return false;if(s==="ready"&&r.review_status!=="ready")return false;if(f&&!r[f])return false;if(q){const text=norm([r.display_name,r.account_name,r.username,r.platform,r.platform_id,r.phone,r.email,r.password,r.url,r.profile_url,r.raw_text,JSON.stringify(r.extra_fields)].join(" "));if(!text.includes(q))return false;}return true;});}
@@ -315,8 +315,8 @@ function renderDb(){
 function renderReview(){
  const items=state.records.filter(r=>r.review_status!=="ready").slice(0,100);$("reviewCount").textContent=items.length+" سجل يحتاج مراجعة";
  $("reviewList").innerHTML=items.length?items.map(r=>'<article class="review-card"><div class="review-top"><strong>سجل #'+r.id+'</strong><span class="confidence low">'+r.confidence_avg+'% ثقة</span></div><p class="raw-preview">'+esc(r.raw_text)+'</p><div class="review-grid">'+[["display_name","اسم العرض"],["username","اسم المستخدم"],["platform_id","المعرف"],["phone","الهاتف"],["email","البريد"],["password","كلمة المرور"]].map(([k,l])=>'<label>'+l+'<input data-edit="'+k+'" data-id="'+r.id+'" value="'+esc(r[k])+'"></label>').join("")+'</div><div class="review-actions"><button class="btn small" data-approve="'+r.id+'">اعتماد السجل</button><span class="muted">'+esc(r.source_file)+' · سطر '+r.source_line+'</span></div></article>').join(""):'<div class="empty-state"><span>✓</span><h3>لا توجد سجلات معلقة</h3><p>أضف ملفات أو راجع السجلات غير المؤكدة.</p></div>';
- $("reviewList").querySelectorAll("[data-edit]").forEach(el=>el.addEventListener("change",()=>{const r=state.records.find(x=>x.id===+el.dataset.id);if(r)r[el.dataset.edit]=el.value.trim();}));
- $("reviewList").querySelectorAll("[data-approve]").forEach(b=>b.addEventListener("click",()=>{const r=state.records.find(x=>x.id===+b.dataset.approve);if(r)r.review_status="ready";updateStats();renderReview();}));
+ $("reviewList").querySelectorAll("[data-edit]").forEach(el=>el.addEventListener("change",()=>{const r=state.records.find(x=>x.id===+el.dataset.id);if(r){r[el.dataset.edit]=el.value.trim();saveWorkspace();}}));
+ $("reviewList").querySelectorAll("[data-approve]").forEach(b=>b.addEventListener("click",()=>{const r=state.records.find(x=>x.id===+b.dataset.approve);if(r)r.review_status="ready";saveWorkspace();updateStats();renderReview();}));
 }
 function showDetail(id){
  const r=state.records.find(x=>x.id===id);if(!r)return;
@@ -332,15 +332,15 @@ function csvExport(){
 }
 async function importFiles(files){
  const arr=[...files];if(!arr.length)return;$("progressWrap").classList.remove("hidden");let ok=0,total=0;
- for(let i=0;i<arr.length;i++){const f=arr[i];$("progressLabel").textContent="تحليل "+f.name;$("progressBar").style.width=Math.round(i/arr.length*100)+"%";try{const result=await readOne(f);result.records.forEach(r=>state.records.push(r));state.files.push(f.name);ok++;total+=result.count;}catch(e){status("تعذر تحليل "+f.name+": "+e.message,"error");}updateStats();await new Promise(resolve=>setTimeout(resolve,0));}
+ for(let i=0;i<arr.length;i++){const f=arr[i];$("progressLabel").textContent="تحليل "+f.name;$("progressBar").style.width=Math.round(i/arr.length*100)+"%";try{const result=await readOne(f);result.records.forEach(r=>state.records.push(r));state.files.push(f.name);ok++;total+=result.count;await saveWorkspace();}catch(e){status("تعذر تحليل "+f.name+": "+e.message,"error");}updateStats();await new Promise(resolve=>setTimeout(resolve,0));}
  $("progressBar").style.width="100%";$("progressLabel").textContent="اكتمل التحليل";status("تم تحليل "+ok+" من "+arr.length+" ملف واستخراج "+total+" سجل. راجع النتائج ذات الثقة المنخفضة.","success");setTimeout(()=>$("progressWrap").classList.add("hidden"),1600);if(state.records.length)view("database");
 }
 function sampleData(){
  const s=["Username: phantom_77","Password: Demo@12345","Phone: +967 771 234 567","Platform: Telegram","ID: 928371","","سارة أحمد | sara_90 | 8472910 | +966 55 123 4567 | https://instagram.com/sara_90","","Ahmed | ahmed.dev | ahmed@example.test | 777123456","Login: ghost_user : TestPass88","Profile URL: https://example.test/ghost_user"].join("\n");
- parseText(s,"بيانات تجريبية.txt",$("defaultCountry").value).forEach(r=>state.records.push(r));state.files.push("بيانات تجريبية.txt");updateStats();view("database");status("أضيفت بيانات اصطناعية للتجربة فقط.","success");
+ parseText(s,"بيانات تجريبية.txt",$("defaultCountry").value).forEach(r=>state.records.push(r));state.files.push("بيانات تجريبية.txt");saveWorkspace();updateStats();view("database");status("أضيفت بيانات اصطناعية للتجربة فقط.","success");
 }
-function init(){
- $("defaultCountry").innerHTML=regions.map(([v,l])=>'<option value="'+v+'">'+l+'</option>').join("");setPhoneStatus();updateStats();
+async function init(){
+ $("defaultCountry").innerHTML=regions.map(([v,l])=>'<option value="'+v+'">'+l+'</option>').join("");setPhoneStatus();const restored=await restoreWorkspace();updateStats();if(restored)status("تم استعادة "+restored+" سجل محفوظ تلقائيًا على هذا الجهاز.","success");
  document.querySelectorAll("[data-view]").forEach(b=>b.addEventListener("click",()=>view(b.dataset.view)));
  $("fileInput").addEventListener("change",e=>{importFiles(e.target.files);e.target.value="";});
  $("dropZone").addEventListener("dragover",e=>{e.preventDefault();$("dropZone").classList.add("dragover");});
@@ -352,7 +352,8 @@ function init(){
  $("nextPage").addEventListener("click",()=>{$("dbPage").value=+$("dbPage").value+1;renderDb();});
  $("exportCsv").addEventListener("click",()=>download(csvExport(),"database-export.csv","text/csv;charset=utf-8"));
  $("exportJson").addEventListener("click",()=>download(JSON.stringify({schemaVersion:1,records:state.records},null,2),"database-export.json","application/json"));
- $("clearAll").addEventListener("click",()=>{if(confirm("مسح السجلات من مساحة العمل؟")){state.records=[];state.files=[];state.nextId=1;updateStats();renderDb();status("تم مسح مساحة العمل.","info");}});
+ $("clearAll").addEventListener("click",()=>{if(confirm("مسح السجلات من مساحة العمل؟")){state.records=[];state.files=[];state.nextId=1;saveWorkspace();updateStats();renderDb();status("تم مسح مساحة العمل.","info");}});
+ $("scanDuplicates").addEventListener("click",showDuplicateReport);
  $("showImport").addEventListener("click",()=>view("import"));$("sampleData").addEventListener("click",sampleData);
  $("recordModal").addEventListener("click",e=>{if(e.target===$("recordModal"))$("recordModal").classList.remove("open");});
  loadPhoneEngine();
