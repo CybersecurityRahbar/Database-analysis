@@ -225,6 +225,8 @@ PLATFORMS = ["Telegram", "VK", "Instagram", "DemoForum", "ExampleNet", "MatrixDe
 ROLES = ["admin", "administrator", "root", "moderator", "support", "operator", "member", "user", "viewer"]
 SEPARATORS = [": ", " = ", " -> ", " : ", "\t", " :: ", " => ", " - ", " | "]
 RECORD_FORMATS = ["plain", "ini", "jsonish", "pipe", "tab", "multiline", "mixed"]
+# These record wrappers are never used as target layouts during training.
+OOD_RECORD_FORMATS = ["csvish", "yaml", "bracket", "xmlish", "arrow", "logfield"]
 ROW_JOINERS = [" | ", " ; ", "\t", "\n", "    ", "  /  "]
 ADMIN_PATHS = [
     "/admin", "/admin/", "/admin.php", "/administrator",
@@ -359,6 +361,18 @@ def render_pair(
         return f"{alias}\t{shown}", value
     if format_name == "multiline":
         return f"{alias}\n  {shown}", value
+    if format_name == "csvish":
+        return f'"{alias}","{shown}"', value
+    if format_name == "yaml":
+        return f'{alias}: "{shown}"  # record-field', value
+    if format_name == "bracket":
+        return f'[{alias}] {shown}', value
+    if format_name == "xmlish":
+        return f'<item key="{alias}">{shown}</item>', value
+    if format_name == "arrow":
+        return f'{alias} => {shown}', value
+    if format_name == "logfield":
+        return f'FIELD[{alias}]={shown}', value
     if format_name == "mixed":
         return f"{alias}{rng.choice(SEPARATORS)}{shown}", value
     return alias + rng.choice(SEPARATORS) + shown, value
@@ -379,7 +393,7 @@ def _make_admin_composite(rng: random.Random, index: int, language: str, ood_ali
             rng, field, index + rng.randint(0, 9999), language,
             ood_alias=ood_alias and field == target_field,
             target=field == target_field,
-            format_name=rng.choice(["plain", "jsonish", "pipe", "ini", "multiline"]),
+            format_name=rng.choice(OOD_RECORD_FORMATS),
         )
         pairs.append(line)
         if field == target_field:
@@ -403,7 +417,7 @@ def make_sample(rng: random.Random, index: int, split: str, field: str) -> dict:
     if split in {"test", "validation"} and rng.random() < 0.18:
         return _make_admin_composite(rng, index, language, ood_alias=(split == "test" and rng.random() < 0.5))
 
-    target_format = rng.choice(RECORD_FORMATS)
+    target_format = rng.choice(OOD_RECORD_FORMATS if split in {"test", "ood"} else RECORD_FORMATS)
     target_pair, value = render_pair(
         rng, field, index, language,
         ood_alias=ood_alias,
