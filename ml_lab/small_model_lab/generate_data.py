@@ -195,6 +195,28 @@ OOD_ALIASES = {
     },
 }
 
+# A second, disjoint synonym set is used only for confidence calibration.
+# The final OOD test uses OOD_ALIASES, so its phrases never appear in calibration.
+OOD_VALIDATION_ALIASES = {
+    "display_name": {"en": ["Registered person", "Profile owner"], "ru": ["Зарегистрированное лицо", "Владелец профиля"], "ar": ["الشخص المسجل", "مالك الملف"]},
+    "account_name": {"en": ["Workspace title", "Account heading"], "ru": ["Заголовок аккаунта", "Имя рабочего пространства"], "ar": ["عنوان مساحة العمل", "رأس الحساب"]},
+    "username": {"en": ["Authentication user", "Login identifier"], "ru": ["Пользователь для входа", "Логин-идентификатор"], "ar": ["مستخدم المصادقة", "معرف الدخول"]},
+    "phone": {"en": ["Telephone contact", "Subscriber phone"], "ru": ["Телефон для связи", "Телефон абонента"], "ar": ["هاتف التواصل", "هاتف المشترك"]},
+    "email": {"en": ["Electronic mailbox", "Contact mailbox"], "ru": ["Электронный ящик", "Контактный ящик"], "ar": ["صندوق البريد الإلكتروني", "بريد جهة الاتصال"]},
+    "password": {"en": ["Access credential", "Login secret"], "ru": ["Секрет входа", "Пароль доступа"], "ar": ["سر الدخول", "رمز المصادقة السري"]},
+    "platform_id": {"en": ["Member code", "Record identifier"], "ru": ["Код участника", "Идентификатор записи"], "ar": ["رمز العضوية", "معرف السجل"]},
+    "url": {"en": ["Personal page address", "Profile web address"], "ru": ["Веб-адрес профиля", "Адрес личной страницы"], "ar": ["عنوان صفحة المستخدم", "عنوان الملف على الويب"]},
+    "website_url": {"en": ["Web domain", "Main web address"], "ru": ["Домен сайта", "Основной веб-адрес"], "ar": ["نطاق الويب", "عنوان الموقع الرئيسي"]},
+    "admin_url": {"en": ["Back-end portal", "Admin console URL"], "ru": ["Портал управления", "URL панели управления"], "ar": ["بوابة الإدارة الخلفية", "عنوان وحدة تحكم المدير"]},
+    "platform": {"en": ["Software provider", "Hosted service"], "ru": ["Поставщик программного сервиса", "Размещенный сервис"], "ar": ["مزود البرنامج", "الخدمة المستضافة"]},
+    "ip_address": {"en": ["Machine network IP", "IPv4 node"], "ru": ["IP узла машины", "Сетевой IPv4"], "ar": ["عنوان IP للجهاز", "عنوان العقدة IPv4"]},
+    "port": {"en": ["Listening port", "TCP port"], "ru": ["Порт прослушивания", "Порт TCP"], "ar": ["منفذ الاستماع", "منفذ TCP"]},
+    "role": {"en": ["User privilege", "Access group"], "ru": ["Привилегия пользователя", "Группа доступа"], "ar": ["امتياز المستخدم", "مجموعة الوصول"]},
+    "server": {"en": ["Compute host", "Machine hostname"], "ru": ["Вычислительный узел", "Имя машины"], "ar": ["مضيف المعالجة", "اسم جهاز الخادم"]},
+    "other": {"en": ["Ledger code", "Record tracking code"], "ru": ["Код учета", "Код отслеживания записи"], "ar": ["رمز دفتر السجل", "رمز تتبع البيانات"]},
+    "unresolved": {"en": ["Uncategorized detail", "Unmapped property"], "ru": ["Свойство без категории", "Неотнесенные данные"], "ar": ["تفصيل غير مصنف", "خاصية غير مرتبطة"]},
+}
+
 FIRST_NAMES = ["Ivan", "Elena", "Maksim", "Sara", "Nadia", "Omar", "Lina", "Alex", "Mila", "Daniel"]
 LAST_NAMES = ["Example", "Sample", "Demo", "Testov", "Fiction", "Mock"]
 AR_NAMES = ["سامي تجريبي", "ليلى اختبار", "عمر افتراضي", "نورا مثال"]
@@ -224,7 +246,7 @@ def choose_language(rng: random.Random) -> str:
 
 
 def _aliases(field: str, language: str, ood: bool = False) -> list[str]:
-    table = OOD_ALIASES if ood else TRAIN_ALIASES
+    table = OOD_VALIDATION_ALIASES if ood == "validation" else (OOD_ALIASES if ood else TRAIN_ALIASES)
     aliases = table[field].get(language) or table[field]["en"]
     return aliases
 
@@ -377,7 +399,7 @@ def _make_admin_composite(rng: random.Random, index: int, language: str, ood_ali
 
 def make_sample(rng: random.Random, index: int, split: str, field: str) -> dict:
     language = choose_language(rng)
-    ood_alias = split == "ood"
+    ood_alias = "validation" if split == "ood_validation" else split == "ood"
     if split in {"test", "validation"} and rng.random() < 0.18:
         return _make_admin_composite(rng, index, language, ood_alias=(split == "test" and rng.random() < 0.5))
 
@@ -432,7 +454,7 @@ def make_sample(rng: random.Random, index: int, split: str, field: str) -> dict:
 
 
 def generate_samples(count: int, seed: int, split: str) -> list[dict]:
-    if split not in {"train", "validation", "test", "ood"}:
+    if split not in {"train", "validation", "test", "ood", "ood_validation"}:
         raise ValueError(f"Unknown split: {split}")
     rng = random.Random(seed)
     fields = LABELS[1:] * ((count + len(LABELS[1:]) - 1) // len(LABELS[1:]))
@@ -458,6 +480,7 @@ def main() -> None:
     parser.add_argument("--validation", type=int, default=3400)
     parser.add_argument("--test", type=int, default=5100)
     parser.add_argument("--ood", type=int, default=5100)
+    parser.add_argument("--ood-validation", type=int, default=1700)
     parser.add_argument("--seed", type=int, default=20261212)
     parser.add_argument("--output", type=Path, default=Path("artifacts/data"))
     args = parser.parse_args()
@@ -466,7 +489,8 @@ def main() -> None:
         "train": generate_samples(args.train, args.seed, "train"),
         "validation": generate_samples(args.validation, args.seed + 1, "validation"),
         "test": generate_samples(args.test, args.seed + 2, "test"),
-        "ood": generate_samples(args.ood, args.seed + 3, "ood"),
+        "ood_validation": generate_samples(args.ood_validation, args.seed + 3, "ood_validation"),
+        "ood": generate_samples(args.ood, args.seed + 4, "ood"),
     }
     for name, samples in splits.items():
         write_jsonl(samples, args.output / f"{name}.jsonl")
