@@ -169,3 +169,26 @@ test("profiles multiple file templates and flags shared identifiers without merg
   assert.ok(report.potentialDuplicateGroups.some(group => group.key === "username:same user"));
   assert.equal(labelled.length + delimited.length, report.recordCount);
 });
+
+test("profile worker reports mixed shapes and candidate matches", () => {
+  const workerSource = fs.readFileSync(new URL("../profile-worker.js", `file://${__filename}`), "utf8");
+  const messages = [];
+  const workerSelf = { postMessage(message) { messages.push(message); } };
+  vm.runInNewContext(workerSource, { self: workerSelf });
+
+  workerSelf.onmessage({
+    data: {
+      files: [{ name: "sample.txt", count: 2, error: "" }],
+      records: [
+        { id: 1, username: "shared_user", password: "DemoPass1", source_file: "sample.txt", source_line: 1, confidence_avg: 92, review_status: "ready" },
+        { id: 2, username: "shared_user", phone: "771234567", source_file: "sample.txt", source_line: 2, confidence_avg: 60, review_status: "review", raw_text: "shared_user | 771234567" }
+      ]
+    }
+  });
+
+  assert.equal(messages[0].ok, true);
+  assert.equal(messages[0].report.recordCount, 2);
+  assert.ok(messages[0].report.shapes.length >= 2);
+  assert.ok(messages[0].report.potentialDuplicateGroups.some(group => group.key === "username:shared user"));
+  assert.equal(messages[0].report.lowConfidence.length, 1);
+});
