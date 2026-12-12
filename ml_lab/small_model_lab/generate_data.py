@@ -417,7 +417,7 @@ def make_sample(rng: random.Random, index: int, split: str, field: str) -> dict:
     if split in {"test", "validation"} and rng.random() < 0.18:
         return _make_admin_composite(rng, index, language, ood_alias=(split == "test" and rng.random() < 0.5))
 
-    target_format = rng.choice(OOD_RECORD_FORMATS if split in {"test", "ood"} else RECORD_FORMATS)
+    target_format = rng.choice(OOD_RECORD_FORMATS if split in {"test", "ood", "ood_validation"} else RECORD_FORMATS)
     target_pair, value = render_pair(
         rng, field, index, language,
         ood_alias=ood_alias,
