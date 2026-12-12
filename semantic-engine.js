@@ -50,7 +50,13 @@ function extractCandidates(rawText){
    for(const segment of segments){
     const labeled=parseLabelValue(line,segment);
     if(labeled)add({value:labeled.value,label:labeled.label,start:offset+labeled.start,end:offset+labeled.end,source:"label-value"});
-    else if(segments.length>1)add({value:segment.value,label:"",start:offset+segment.start,end:offset+segment.start+segment.value.length,source:"delimited-cell"});
+    else if(segments.length>1){
+     const csvCells=segment.value.includes(",")?splitWithSpans(segment.value):[];
+     if(csvCells.length>=2){
+      const key=csvCells[0].value.replace(/^["']|["']$/g,"").trim(),value=csvCells[1];
+      add({value:value.value,label:key,start:offset+segment.start+value.start,end:offset+segment.start+value.end,source:"csv-cell"});
+     }else add({value:segment.value,label:"",start:offset+segment.start,end:offset+segment.start+segment.value.length,source:"delimited-cell"});
+    }
    }
   }
   offset+=line.length+1;
