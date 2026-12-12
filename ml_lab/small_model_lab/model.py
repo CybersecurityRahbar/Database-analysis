@@ -1,10 +1,10 @@
-"""Small byte-level dilated CNN for candidate-level semantic classification."""
+"""Small byte-level CNN with separate target-span and record-context pooling."""
 from __future__ import annotations
 
 import torch
 from torch import nn
 
-from .labels import VOCAB_SIZE
+from .labels import TARGET_END_ID, TARGET_START_ID, VOCAB_SIZE
 
 
 class GatedResidualBlock(nn.Module):
@@ -26,18 +26,18 @@ class GatedResidualBlock(nn.Module):
 
 
 class ByteCNNClassifier(nn.Module):
-    """Classify one marked candidate using its field label and record context.
+    """Classify a marked candidate using its own bytes and full record context.
 
-    The structural parser marks the target value with literal <VALUE> and
-    </VALUE> tokens. The model predicts one semantic class for that candidate.
+    Input IDs reserve 257 and 258 for the beginning/end of the target value.
+    This lets the model pool candidate bytes separately from neighboring fields.
     """
 
     def __init__(
         self,
         num_labels: int,
-        embedding_dim: int = 16,
-        channels: int = 24,
-        dilations: tuple[int, ...] = (1, 2, 4, 8, 16),
+        embedding_dim: int = 24,
+        channels: int = 32,
+        dilations: tuple[int, ...] = (1, 2, 4, 8, 16, 32),
     ) -> None:
         super().__init__()
         self.embedding = nn.Embedding(VOCAB_SIZE, embedding_dim, padding_idx=0)
@@ -46,22 +46,53 @@ class ByteCNNClassifier(nn.Module):
             GatedResidualBlock(channels, dilation) for dilation in dilations
         )
         self.classifier = nn.Sequential(
-            nn.Linear(channels * 2, 48),
-            nn.ReLU(),
-            nn.Dropout(0.10),
-            nn.Linear(48, num_labels),
+            nn.Linear(channels * 4, 96),
+            nn.GELU(),
+            nn.Dropout(0.12),
+            nn.Linear(96, 64),
+            nn.GELU(),
+            nn.Linear(64, num_labels),
         )
 
     def forward(self, input_ids: torch.Tensor) -> torch.Tensor:
-        mask = input_ids.ne(0).unsqueeze(-1)
+        valid = input_ids.ne(0)
+        batch, sequence = input_ids.shape
+        positions = torch.arange(sequence, device=input_ids.device).unsqueeze(0).expand(batch, -1)
+
+        start_candidates = input_ids.eq(TARGET_START_ID)
+        end_candidates = input_ids.eq(TARGET_END_ID)
+        has_target = start_candidates.any(dim=1) & end_candidates.any(dim=1)
+        start_pos = start_candidates.to(torch.int64).argmax(dim=1, keepdim=True)
+        end_pos = end_candidates.to(torch.int64).argmax(dim=1, keepdim=True)
+        target_mask = (
+            (positions > start_pos)
+            & (positions < end_pos)
+            & valid
+            & has_target.unsqueeze(1)
+        )
+        context_mask = valid & ~target_mask & ~start_candidates & ~end_candidates
+
         values = self.project(self.embedding(input_ids))
         for block in self.blocks:
             values = block(values)
-        masked = values.masked_fill(~mask, -1.0e4)
-        max_pool = masked.amax(dim=1)
-        mask_float = mask.to(values.dtype)
-        mean_pool = (values * mask_float).sum(dim=1) / mask_float.sum(dim=1).clamp_min(1.0)
-        return self.classifier(torch.cat([max_pool, mean_pool], dim=-1))
+
+        target_float = target_mask.unsqueeze(-1).to(values.dtype)
+        context_float = context_mask.unsqueeze(-1).to(values.dtype)
+
+        target_max = values.masked_fill(~target_mask.unsqueeze(-1), -1.0e4).amax(dim=1)
+        target_mean = (values * target_float).sum(dim=1) / target_float.sum(dim=1).clamp_min(1.0)
+        context_max = values.masked_fill(~context_mask.unsqueeze(-1), -1.0e4).amax(dim=1)
+        context_mean = (values * context_float).sum(dim=1) / context_float.sum(dim=1).clamp_min(1.0)
+
+        # For malformed input with no markers, use a neutral zero context rather
+        # than an all -1e4 max vector.
+        context_has_tokens = context_mask.any(dim=1, keepdim=True)
+        target_has_tokens = target_mask.any(dim=1, keepdim=True)
+        context_max = torch.where(context_has_tokens, context_max, torch.zeros_like(context_max))
+        target_max = torch.where(target_has_tokens, target_max, torch.zeros_like(target_max))
+
+        features = torch.cat([target_max, target_mean, context_max, context_mean], dim=-1)
+        return self.classifier(features)
 
 
 def parameter_count(model: nn.Module) -> int:
