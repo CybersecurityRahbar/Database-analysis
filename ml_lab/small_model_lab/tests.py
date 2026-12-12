@@ -4,54 +4,115 @@ import unittest
 
 import torch
 
-from small_model_lab.generate_data import generate_samples
+from small_model_lab.generate_data import (
+    OOD_ALIASES, TRAIN_ALIASES, generate_samples,
+)
 from small_model_lab.inference import encode_candidate
-from small_model_lab.labels import LABELS, LABEL_TO_ID, TARGET_CLOSE, TARGET_OPEN
+from small_model_lab.labels import (
+    LABELS, TARGET_CLOSE, TARGET_END_ID, TARGET_OPEN, TARGET_START_ID,
+)
+from small_model_lab.metrics import encode_sample
 from small_model_lab.model import ByteCNNClassifier, parameter_count
 
 
 class SyntheticCandidateTests(unittest.TestCase):
-    def test_number_passwords_department_and_multiple_emails_challenge_cases(self):
-        samples = generate_samples(60, 2026, "challenge")
-        candidates = [item for item in samples if item.get("case") == "number-passwords-department-multiple-emails"]
-        self.assertTrue(candidates)
-        expected = {"phone", "password", "other", "email", "display_name"}
-        for item in candidates:
-            self.assertIn(item["label"], expected)
+    def test_candidate_markers_are_single_and_preserve_target_value(self):
+        samples = generate_samples(250, 20261212, "test")
+        for item in samples:
             self.assertEqual(item["text"].count(TARGET_OPEN), 1)
             self.assertEqual(item["text"].count(TARGET_CLOSE), 1)
             start = item["text"].index(TARGET_OPEN) + len(TARGET_OPEN)
             end = item["text"].index(TARGET_CLOSE)
             self.assertEqual(item["text"][start:end], item["target_value"])
 
-    def test_same_numeric_shape_appears_under_different_semantic_contexts(self):
-        samples = generate_samples(500, 99, "train")
-        phone = [item for item in samples if item["label"] == "phone"]
-        password = [item for item in samples if item["label"] == "password"]
-        platform_id = [item for item in samples if item["label"] == "platform_id"]
-        self.assertTrue(phone and password and platform_id)
-        self.assertTrue(any("Number" in item["text"] for item in phone))
-        self.assertTrue(any("Passwords" in item["text"] for item in password))
+    def test_training_distribution_matches_requested_language_priority(self):
+        samples = generate_samples(3000, 777, "train")
+        proportions = {
+            language: sum(item["language"] == language for item in samples) / len(samples)
+            for language in ("en", "ru", "ar")
+        }
+        self.assertGreater(proportions["en"], proportions["ru"])
+        self.assertGreater(proportions["ru"], proportions["ar"])
+        self.assertGreater(proportions["en"], 0.60)
+        self.assertLess(proportions["en"], 0.80)
 
-    def test_multilingual_candidate_text_encodes_as_utf8(self):
-        ids = encode_candidate("رقم الهاتف: <VALUE>+999 12345678</VALUE>")
-        self.assertTrue(ids)
-        self.assertTrue(all(1 <= token <= 256 for token in ids))
+    def test_admin_website_and_network_labels_are_present(self):
+        expected = {"website_url", "admin_url", "ip_address", "port", "role", "server"}
+        self.assertTrue(expected.issubset(set(LABELS)))
+        samples = generate_samples(600, 12345, "test")
+        observed = {item["label"] for item in samples}
+        self.assertTrue(expected.issubset(observed))
 
-    def test_unknown_fields_have_a_safe_unresolved_training_class(self):
-        samples = generate_samples(1000, 45, "train")
-        unresolved = [item for item in samples if item["label"] == "unresolved"]
-        self.assertTrue(unresolved)
-        self.assertTrue(all(TARGET_OPEN in item["text"] for item in unresolved))
+    def test_admin_composite_contains_both_public_site_and_admin_context(self):
+        samples = generate_samples(900, 31415, "test")
+        composites = [item for item in samples if item["case"] == "website-admin-server-composite"]
+        self.assertTrue(composites)
+        self.assertTrue(any("Website" in item["text"] for item in composites))
+        self.assertTrue(any("Admin" in item["text"] for item in composites))
+        for item in composites:
+            self.assertEqual(item["text"].count(TARGET_OPEN), 1)
+            self.assertEqual(item["text"].count(TARGET_CLOSE), 1)
+
+    def test_ood_aliases_are_separate_from_training_aliases(self):
+        for field in LABELS[1:]:
+            for language, aliases in OOD_ALIASES[field].items():
+                training = set(TRAIN_ALIASES[field].get(language, []))
+                self.assertTrue(set(aliases).isdisjoint(training))
+
+    def test_numeric_password_phone_port_and_identifier_are_all_generated(self):
+        samples = generate_samples(3000, 222, "train")
+        expected_fields = {"phone", "password", "platform_id", "port", "ip_address", "other"}
+        by_label = {field: [item for item in samples if item["label"] == field] for field in expected_fields}
+        self.assertTrue(all(by_label[field] for field in expected_fields))
+        numeric_passwords = [
+            item for item in by_label["password"]
+            if item["target_value"].isdigit()
+        ]
+        self.assertTrue(numeric_passwords, "the hard set must contain numeric-only passwords")
+
+    def test_urls_use_reserved_synthetic_domains_and_admin_paths(self):
+        samples = generate_samples(1000, 333, "train")
+        admin_values = [item["target_value"] for item in samples if item["label"] == "admin_url"]
+        website_values = [item["target_value"] for item in samples if item["label"] == "website_url"]
+        self.assertTrue(admin_values)
+        self.assertTrue(website_values)
+        self.assertTrue(all(".invalid" in value or value.startswith("/") for value in admin_values))
+        self.assertTrue(all(".invalid" in value for value in website_values))
+
+    def test_utf8_encoding_has_separate_target_start_and_end_ids(self):
+        text = "رقم الهاتف: <VALUE>+999 12345678</VALUE> | Passwords: 12345678"
+        ids = encode_candidate(text)
+        self.assertIn(TARGET_START_ID, ids)
+        self.assertIn(TARGET_END_ID, ids)
+        self.assertTrue(all(0 <= token < 259 for token in ids))
+
+    def test_training_encoder_preserves_marked_candidate(self):
+        sample = {
+            "text": 'Admin panel: <VALUE>https://admin.example.invalid/wp-admin</VALUE>',
+            "label": "admin_url",
+            "target_value": "https://admin.example.invalid/wp-admin",
+        }
+        ids = encode_sample(sample)
+        start = ids.index(TARGET_START_ID)
+        end = ids.index(TARGET_END_ID)
+        decoded = bytes(token - 1 for token in ids[start + 1:end]).decode("utf-8")
+        self.assertEqual(decoded, sample["target_value"])
 
 
 class ModelShapeTests(unittest.TestCase):
-    def test_classifier_output_and_parameter_budget(self):
+    def test_classifier_outputs_one_logit_vector_per_sample(self):
         model = ByteCNNClassifier(num_labels=len(LABELS))
-        inputs = torch.randint(1, 257, (4, 128), dtype=torch.long)
+        texts = [
+            "Number: <VALUE>+99912345678</VALUE> | Passwords: 12345678",
+            "Admin panel: <VALUE>https://admin.example.invalid/wp-admin</VALUE>",
+        ]
+        inputs = torch.tensor([encode_candidate(text) for text in texts], dtype=torch.long)
         output = model(inputs)
-        self.assertEqual(tuple(output.shape), (4, len(LABELS)))
-        self.assertLess(parameter_count(model) * 4, 20 * 1024 * 1024)
+        self.assertEqual(tuple(output.shape), (2, len(LABELS)))
+
+    def test_classifier_parameter_budget_is_small(self):
+        model = ByteCNNClassifier(num_labels=len(LABELS))
+        self.assertLess(parameter_count(model) * 4, 2 * 1024 * 1024)
 
 
 if __name__ == "__main__":
