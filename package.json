@@ -1,0 +1,19 @@
+{
+  "name": "database-analysis-mobile",
+  "version": "0.3.0",
+  "private": true,
+  "description": "Local-first unstructured database analyzer with Android packaging",
+  "scripts": {
+    "build:web": "node scripts/prepare-web.mjs",
+    "test": "node --test tests/parser.test.cjs",
+    "android:sync": "npm run build:web && cap sync android",
+    "android:add": "cap add android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.0.0",
+    "@capacitor/core": "^8.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.0.0"
+  }
+}
