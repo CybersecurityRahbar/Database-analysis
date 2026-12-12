@@ -3,8 +3,18 @@ name: Parser Quality Checks
 on:
   push:
     branches: [main]
+    paths:
+      - "app.js"
+      - "profile-worker.js"
+      - "tests/**"
+      - ".github/workflows/parser-tests.yml"
   pull_request:
     branches: [main]
+    paths:
+      - "app.js"
+      - "profile-worker.js"
+      - "tests/**"
+      - ".github/workflows/parser-tests.yml"
   workflow_dispatch:
 
 permissions:
