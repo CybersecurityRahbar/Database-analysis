@@ -66,7 +66,7 @@ class SyntheticCandidateTests(unittest.TestCase):
             self.assertEqual(item["text"].count(TARGET_CLOSE), 1)
 
     def test_ood_and_calibration_aliases_are_disjoint_from_training_and_each_other(self):
-        for field in LABELS[1:]:
+        for field in LABELS:
             for language, aliases in OOD_ALIASES[field].items():
                 training = set(TRAIN_ALIASES[field].get(language, []))
                 calibration = set(OOD_VALIDATION_ALIASES[field].get(language, []))
@@ -93,6 +93,35 @@ class SyntheticCandidateTests(unittest.TestCase):
         self.assertTrue(website_values)
         self.assertTrue(all(".invalid" in value or value.startswith("/") or "192.0.2." in value for value in admin_values))
         self.assertTrue(all(".invalid" in value for value in website_values))
+
+
+    def test_unresolved_is_generated_in_train_validation_and_ood(self):
+        for split, seed in (("train", 410), ("validation", 411), ("ood", 412)):
+            samples = generate_samples(1800, seed, split)
+            self.assertTrue(
+                any(item["label"] == "unresolved" for item in samples),
+                f"unresolved class missing from {split} data",
+            )
+
+    def test_numeric_collision_records_mix_phone_password_ids_ports_and_other(self):
+        samples = generate_samples(2400, 5150, "train")
+        collision_records = [
+            item for item in samples
+            if item["case"] == "numeric-collision-composite"
+        ]
+        self.assertTrue(collision_records)
+        expected_context_labels = [
+            "Number", "Password", "UID", "Port", "Department code",
+            "IP", "Website", "Admin URL",
+        ]
+        for sample in collision_records[:100]:
+            for label in expected_context_labels:
+                self.assertIn(label, sample["text"])
+            self.assertEqual(sample["text"].count(TARGET_OPEN), 1)
+            self.assertEqual(sample["text"].count(TARGET_CLOSE), 1)
+            start = sample["text"].index(TARGET_OPEN) + len(TARGET_OPEN)
+            end = sample["text"].index(TARGET_CLOSE)
+            self.assertEqual(sample["text"][start:end], sample["target_value"])
 
     def test_utf8_encoding_has_separate_target_start_and_end_ids(self):
         text = "رقم الهاتف: <VALUE>+999 12345678</VALUE> | Passwords: 12345678"
