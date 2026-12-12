@@ -56,18 +56,18 @@ class ByteCNNClassifier(nn.Module):
 
     def forward(self, input_ids: torch.Tensor) -> torch.Tensor:
         valid = input_ids.ne(0)
-        batch, sequence = input_ids.shape
-        positions = torch.arange(sequence, device=input_ids.device).unsqueeze(0).expand(batch, -1)
-
         start_candidates = input_ids.eq(TARGET_START_ID)
         end_candidates = input_ids.eq(TARGET_END_ID)
         has_target = start_candidates.any(dim=1) & end_candidates.any(dim=1)
-        start_pos = start_candidates.to(torch.int64).argmax(dim=1, keepdim=True)
-        end_pos = end_candidates.to(torch.int64).argmax(dim=1, keepdim=True)
+
+        # Cumulative markers keep this mask fully dynamic in ONNX export.
+        # A Python-derived arange(sequence_length) can be frozen to the probe
+        # length by the legacy exporter, breaking variable-length inference.
+        started = start_candidates.to(torch.int64).cumsum(dim=1).gt(0)
+        ended = end_candidates.to(torch.int64).cumsum(dim=1).gt(0)
         target_mask = (
-            (positions > start_pos)
-            & (positions < end_pos)
-            & valid
+            started & ~ended & valid
+            & ~start_candidates & ~end_candidates
             & has_target.unsqueeze(1)
         )
         context_mask = valid & ~target_mask & ~start_candidates & ~end_candidates
