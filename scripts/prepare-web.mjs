@@ -8,7 +8,7 @@ const vendorDir = resolve(webDir, "vendor");
 await mkdir(webDir, { recursive: true });
 await mkdir(vendorDir, { recursive: true });
 
-for (const file of ["index.html", "styles.css", "app.js"]) {
+for (const file of ["index.html", "styles.css", "app.js", "profile-worker.js"]) {
   await copyFile(resolve(root, file), resolve(webDir, file));
 }
 
