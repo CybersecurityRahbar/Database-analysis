@@ -6,6 +6,7 @@ on:
     paths:
       - "index.html"
       - "app.js"
+      - "profile-worker.js"
       - "styles.css"
       - "package.json"
       - "capacitor.config.json"
