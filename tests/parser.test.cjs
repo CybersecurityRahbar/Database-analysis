@@ -98,3 +98,28 @@ test("preserves unmatched columns as extra fields", () => {
   ], "extra.csv", "YE");
   assert.deepEqual(Array.from(record.extra_fields["Customer Note"]), ["source note retained"]);
 });
+
+test("round-trips structured JSON records with password and extra fields intact", () => {
+  const [record] = engine.jsonToRecords({
+    schemaVersion: 1,
+    records: [{
+      id: 77,
+      username: "sample_user",
+      password: "ExamplePass7",
+      platform_id: "928371",
+      raw_text: "sample_user | ExamplePass7 | 928371",
+      extra_fields: { "note": ["retained"] },
+      other_identifiers: ["alt-id"],
+      confidence_avg: 92,
+      review_status: "ready"
+    }]
+  }, "roundtrip.json", "YE");
+
+  assert.equal(record.username, "sample_user");
+  assert.equal(record.password, "ExamplePass7");
+  assert.equal(record.platform_id, "928371");
+  assert.equal(record.source_file, "roundtrip.json");
+  assert.deepEqual(Array.from(record.extra_fields.note), ["retained"]);
+  assert.deepEqual(Array.from(record.other_identifiers), ["alt-id"]);
+  assert.equal(record.confidence_avg, 92);
+});
