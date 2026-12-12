@@ -11,22 +11,25 @@ class GatedResidualBlock(nn.Module):
     def __init__(self, channels: int, dilation: int, dropout: float = 0.08) -> None:
         super().__init__()
         self.norm = nn.LayerNorm(channels)
-        self.conv = nn.Conv1d(channels, channels * 2, kernel_size=3, padding=dilation, dilation=dilation)
+        self.conv = nn.Conv1d(
+            channels, channels * 2, kernel_size=3,
+            padding=dilation, dilation=dilation,
+        )
         self.dropout = nn.Dropout(dropout)
 
     def forward(self, values: torch.Tensor) -> torch.Tensor:
         normalized = self.norm(values).transpose(1, 2)
-        gates = self.conv(normalized).tranpose(1, 2)
+        gates = self.conv(normalized).transpose(1, 2)
         left, right = gates.chunk(2, dim=-1)
         update = torch.tanh(left) * torch.sigmoid(right)
         return values + self.dropout(update)
 
 
 class ByteCNNClassifier(nn.Module):
-    """Classify a marked candidate using its field label and local context.
+    """Classify one marked candidate using its field label and record context.
 
-    The parser marks the candidate value with the literal tokens <VALUE> and
-    </VALUE>. The network returns one semantic class for that candidate.
+    The structural parser marks the target value with literal <VALUE> and
+    </VALUE> tokens. The model predicts one semantic class for that candidate.
     """
 
     def __init__(
@@ -39,9 +42,11 @@ class ByteCNNClassifier(nn.Module):
         super().__init__()
         self.embedding = nn.Embedding(VOCAB_SIZE, embedding_dim, padding_idx=0)
         self.project = nn.Linear(embedding_dim, channels)
-        self.blocks = nn.ModuleList(GatedResidualBlock(channels, dilation) for dilation in dilations)
+        self.blocks = nn.ModuleList(
+            GatedResidualBlock(channels, dilation) for dilation in dilations
+        )
         self.classifier = nn.Sequential(
-            nn.Linear<channels * 2, 48),
+            nn.Linear(channels * 2, 48),
             nn.ReLU(),
             nn.Dropout(0.10),
             nn.Linear(48, num_labels),
