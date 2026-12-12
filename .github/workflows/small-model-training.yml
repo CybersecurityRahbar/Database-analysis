@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: small-model-training-\${{ github.ref }}
@@ -63,6 +63,29 @@ jobs:
               if size > limit:
                   raise SystemExit(f"{name} exceeded the approved 20 MiB limit")
           PY
+
+      - name: Persist deployable ONNX model in repository
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import base64
+          import gzip
+          source = Path("artifacts/model/small_extractor.onnx").read_bytes()
+          compressed = gzip.compress(source, compresslevel=9, mtime=0)
+          target = Path("models/small_extractor.onnx.gz.b64")
+          target.parent.mkdir(parents=True, exist_ok=True)
+          target.write_text(base64.b64encode(compressed).decode("ascii") + "\\n", encoding="ascii")
+          print(f"Stored deployable model: {len(source):,} raw bytes, {len(compressed):,} compressed bytes")
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add models/small_extractor.onnx.gz.b64
+          if ! git diff --cached --quiet; then
+            git commit -m "Publish compact ONNX inference model"
+            git push
+          else
+            echo "The deployable model is unchanged."
+          fi
 
       - name: Upload model, metrics, and synthetic evaluation data
         uses: actions/upload-artifact@v4
