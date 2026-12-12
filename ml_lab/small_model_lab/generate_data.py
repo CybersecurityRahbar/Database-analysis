@@ -29,9 +29,9 @@ TRAIN_ALIASES = {
         "ar": ["الحساب", "اسم الحساب", "عنوان الحساب"],
     },
     "username": {
-        "en": ["Username", "User name", "Login", "User ID name", "Handle"],
-        "ru": ["Логин", "Имя пользователя", "Имя входа", "Никнейм"],
-        "ar": ["اسم المستخدم", "اسم الدخول", "المعرف المستخدم"],
+        "en": ["Username", "User name", "Login", "User ID name", "Handle", "Admin username", "Administrator login", "CMS username"],
+        "ru": ["Логин", "Имя пользователя", "Имя входа", "Никнейм", "Логин администратора"],
+        "ar": ["اسم المستخدم", "اسم الدخول", "المعرف المستخدم", "اسم مستخدم المدير"],
     },
     "phone": {
         "en": ["Phone", "Phone number", "Number", "Mobile", "Mobile number", "Telephone", "Tel"],
@@ -44,9 +44,9 @@ TRAIN_ALIASES = {
         "ar": ["البريد", "البريد الإلكتروني", "الإيميل", "عناوين البريد"],
     },
     "password": {
-        "en": ["Password", "Passwords", "Pass", "Passcode", "PWD", "Secret"],
-        "ru": ["Пароль", "Пароли", "Код доступа", "Секрет"],
-        "ar": ["كلمة المرور", "كلمات المرور", "كلمة السر", "رمز الدخول"],
+        "en": ["Password", "Passwords", "Pass", "Passcode", "PWD", "Secret", "Admin password", "Administrator password", "CMS password"],
+        "ru": ["Пароль", "Пароли", "Код доступа", "Секрет", "Пароль администратора"],
+        "ar": ["كلمة المرور", "كلمات المرور", "كلمة السر", "رمز الدخول", "كلمة مرور المدير"],
     },
     "platform_id": {
         "en": ["ID", "User ID", "Account ID", "Platform ID", "UID", "Profile ID"],
@@ -59,14 +59,14 @@ TRAIN_ALIASES = {
         "ar": ["الرابط", "رابط الحساب", "رابط الملف الشخصي"],
     },
     "website_url": {
-        "en": ["Website", "Website URL", "Site", "Site URL", "Homepage", "Web address"],
-        "ru": ["Сайт", "Адрес сайта", "Главная страница", "Веб-сайт"],
-        "ar": ["الموقع", "رابط الموقع", "الموقع الإلكتروني", "الصفحة الرئيسية"],
+        "en": ["Website", "Website URL", "Site", "Site URL", "Homepage", "Web address", "Domain", "Main URL", "Web URL"],
+        "ru": ["Сайт", "Адрес сайта", "Главная страница", "Веб-сайт", "Домен"],
+        "ar": ["الموقع", "رابط الموقع", "الموقع الإلكتروني", "الصفحة الرئيسية", "النطاق"],
     },
     "admin_url": {
-        "en": ["Admin URL", "Admin panel", "Admin panel URL", "Control panel", "CMS login", "Administrator page"],
-        "ru": ["Админка", "Панель администратора", "Вход администратора", "Ссылка админки"],
-        "ar": ["لوحة الإدارة", "رابط لوحة الإدارة", "لوحة تحكم المدير", "صفحة دخول الإدارة"],
+        "en": ["Admin URL", "Admin panel", "Admin panel URL", "Control panel", "CMS login", "Administrator page", "Admin path", "Backend URL"],
+        "ru": ["Админка", "Панель администратора", "Вход администратора", "Ссылка админки", "Путь администратора"],
+        "ar": ["لوحة الإدارة", "رابط لوحة الإدارة", "لوحة تحكم المدير", "صفحة دخول الإدارة", "مسار الإدارة"],
     },
     "platform": {
         "en": ["Platform", "Network", "Service", "Social network"],
