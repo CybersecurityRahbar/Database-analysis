@@ -270,12 +270,14 @@ function setSemanticStatus(mode,message){
  el.className="engine-badge "+(mode==="ready"?"ready":mode==="loading"?"loading":"fallback");
  el.textContent=message;
 }
-function hasRecordValue(record,value){
+function hasRecordValue(record,value,excludeExtraLabel=""){
  if(!value)return false;
  const fields=["display_name","account_name","username","platform","platform_id","phone","email","password","url","profile_url"];
  if(fields.some(field=>record[field]===value))return true;
  if((record.other_identifiers||[]).includes(value))return true;
- return Object.values(record.extra_fields||{}).some(values=>(Array.isArray(values)?values:[values]).includes(value));
+ return Object.entries(record.extra_fields||{}).some(([label,values])=>
+  label!==excludeExtraLabel&&(Array.isArray(values)?values:[values]).includes(value)
+ );
 }
 function clearSourceExtra(record,label,value){
  if(!label||!record.extra_fields||!Array.isArray(record.extra_fields[label]))return;
@@ -301,7 +303,7 @@ function applySemanticPrediction(record,candidate,prediction){
   if(record[target]&&record[target]!==value){addMlSuggestion(record,candidate,prediction);return false;}
   const conflict=primary.find(key=>key!==target&&record[key]===value);
   if(conflict){addMlSuggestion(record,candidate,prediction);return false;}
-  if(hasRecordValue(record,value)){clearSourceExtra(record,candidate.label,value);return false;}
+  if(hasRecordValue(record,value,candidate.label)){clearSourceExtra(record,candidate.label,value);return false;}
   if(target==="phone"){
    const parsed=detectPhone(value,$("defaultCountry").value,true);
    if(!parsed||parsed.confidence<.70){addMlSuggestion(record,candidate,{...prediction,accepted:false});return false;}
@@ -312,7 +314,7 @@ function applySemanticPrediction(record,candidate,prediction){
   }
   clearSourceExtra(record,candidate.label,value);return true;
  }
- if(hasRecordValue(record,value)){clearSourceExtra(record,candidate.label,value);return false;}
+ if(hasRecordValue(record,value,candidate.label)){clearSourceExtra(record,candidate.label,value);return false;}
  const names={admin_url:"مسارات الإدارة المقترحة",ip_address:"عناوين IP",port:"منافذ الشبكة",role:"الأدوار والصلاحيات",server:"الخوادم والمضيفون",other:"حقول أخرى",website_url:"روابط المواقع"};
  addExtra(record,names[field]||("اقتراح النموذج: "+field),value);
  record.confidence.push(score);
