@@ -110,13 +110,17 @@ class SyntheticCandidateTests(unittest.TestCase):
             if item["case"] == "numeric-collision-composite"
         ]
         self.assertTrue(collision_records)
-        expected_context_labels = [
-            "Number", "Password", "UID", "Port", "Department code",
-            "IP", "Website", "Admin URL",
+        expected_context_fields = [
+            "phone", "password", "platform_id", "port", "other",
+            "ip_address", "website_url", "admin_url",
         ]
         for sample in collision_records[:100]:
-            for label in expected_context_labels:
-                self.assertIn(label, sample["text"])
+            for field in expected_context_fields:
+                aliases = TRAIN_ALIASES[field].get(sample["language"], TRAIN_ALIASES[field]["en"])
+                self.assertTrue(
+                    any(alias in sample["text"] for alias in aliases),
+                    f"{field} context missing in {sample['language']} sample",
+                )
             self.assertEqual(sample["text"].count(TARGET_OPEN), 1)
             self.assertEqual(sample["text"].count(TARGET_CLOSE), 1)
             start = sample["text"].index(TARGET_OPEN) + len(TARGET_OPEN)
