@@ -3,7 +3,7 @@
 "use strict";
 const PHONE_LIB_URL="https://cdn.jsdelivr.net/npm/libphonenumber-js@1.13.18/bundle/libphonenumber-max.js";
 const $=id=>document.getElementById(id);
-const state={records:[],files:[],nextId:1,phoneEngine:null,phoneStatus:"loading"};
+const state={records:[],files:[],nextId:1,phoneEngine:null,phoneStatus:"loading",pendingImports:[]};
 let workspaceDbPromise=null;
 function openWorkspaceDb(){
  if(!("indexedDB" in window))return Promise.reject(new Error("IndexedDB غير مدعوم في هذا المتصفح."));
@@ -424,11 +424,119 @@ function csvExport(){
  const q=v=>{let s=Array.isArray(v)||typeof v==="object"&&v!==null?JSON.stringify(v):String(v??"");if(/^\s*[=+\-@]/.test(s))s="'"+s;return'"'+s.replace(/"/g,'""')+'"';};
  return"\uFEFF"+[cols.map(x=>q(x[1])).join(","),...state.records.map(r=>cols.map(([k])=>q(r[k])).join(","))].join("\r\n");
 }
-async function importFiles(files){
- const arr=[...files];if(!arr.length)return;$("progressWrap").classList.remove("hidden");let ok=0,total=0;
- for(let i=0;i<arr.length;i++){const f=arr[i];$("progressLabel").textContent="تحليل "+f.name;$("progressBar").style.width=Math.round(i/arr.length*100)+"%";try{const result=await readOne(f);result.records.forEach(r=>state.records.push(r));state.files.push(f.name);ok++;total+=result.count;await saveWorkspace();}catch(e){status("تعذر تحليل "+f.name+": "+e.message,"error");}updateStats();await new Promise(resolve=>setTimeout(resolve,0));}
- $("progressBar").style.width="100%";$("progressLabel").textContent="اكتمل التحليل";status("تم تحليل "+ok+" من "+arr.length+" ملف واستخراج "+total+" سجل. راجع النتائج ذات الثقة المنخفضة.","success");setTimeout(()=>$("progressWrap").classList.add("hidden"),1600);if(state.records.length)view("database");
+function recordShape(record){
+ const fields=["display_name","username","platform","platform_id","phone","email","password","url","profile_url"];
+ const present=fields.filter(key=>record[key]);
+ const extra=Object.keys(record.extra_fields||{}).sort();
+ return {key:present.join("+")+(extra.length?"+extra:"+extra.join("," ):""),label:present.map(key=>({
+  display_name:"اسم",username:"مستخدم",platform:"منصة",platform_id:"معرف",phone:"هاتف",
+  email:"بريد",password:"كلمة مرور",url:"رابط",profile_url:"رابط ملف"
+ }[key])).join(" · ")+(extra.length?" · حقول إضافية":"")||"غير مصنف",fields:present,extra};
 }
+function identityTokens(record){
+ const tokens=[];
+ [["email",record.email],["phone",record.phone],["platform_id",record.platform_id],["username",record.username]].forEach(([kind,value])=>{
+  const normalized=norm(value||"");
+  if(normalized.length>=4)tokens.push({kind,value:normalized});
+ });
+ return tokens;
+}
+function inspectImportBatch(batch){
+ const records=batch.flatMap(item=>item.records||[]);
+ const fields=["display_name","account_name","username","platform","platform_id","phone","email","password","url","profile_url"];
+ const fieldCounts=Object.fromEntries(fields.map(field=>[field,records.filter(record=>Boolean(record[field])).length]));
+ const shapes=new Map();
+ records.forEach(record=>{
+  const shape=recordShape(record);
+  if(!shapes.has(shape.key))shapes.set(shape.key,{...shape,count:0,files:new Set()});
+  const entry=shapes.get(shape.key);entry.count++;entry.files.add(record.source_file);
+ });
+ const identityMap=new Map();
+ records.forEach(record=>{
+  identityTokens(record).forEach(token=>{
+   const key=token.kind+":"+token.value;
+   if(!identityMap.has(key))identityMap.set(key,[]);
+   identityMap.get(key).push(record);
+  });
+ });
+ const potentialDuplicateGroups=[...identityMap.entries()]
+  .filter(([,items])=>items.length>1)
+  .map(([key,items])=>({key,items}))
+  .filter(group=>new Set(group.items.map(record=>record.id)).size>1);
+ const lowConfidence=records.filter(record=>record.confidence_avg<75).slice(0,8);
+ return{
+  files:batch.map(item=>({name:item.file,count:item.count,error:item.error||""})),
+  recordCount:records.length,
+  fieldCounts,
+  shapes:[...shapes.values()].sort((a,b)=>b.count-a.count).map(shape=>({...shape,files:[...shape.files]})),
+  potentialDuplicateGroups,
+  lowConfidence,
+  needsReview:records.filter(record=>record.review_status!=="ready").length,
+  labelledRecords:records.filter(record=>record.raw_text.split("\n").some(line=>labeledLine(line))).length
+ };
+}
+function renderImportPreview(report){
+ $("previewSummary").innerHTML=[
+  ["السجلات المكتشفة",report.recordCount,"RECORDS"],
+  ["قوالب مختلفة",report.shapes.length,"PATTERNS"],
+  ["تحتاج مراجعة",report.needsReview,"REVIEW"],
+  ["مجموعات تشابه",report.potentialDuplicateGroups.length,"POSSIBLE MATCHES"]
+ ].map(([label,value,tag])=>'<article class="preview-metric"><small>'+label+'</small><strong>'+value+'</strong><em>'+tag+'</em></article>').join("");
+ $("previewFiles").innerHTML=report.files.map(file=>'<div class="preview-file"><span>'+esc(file.name)+'</span><b>'+ (file.error?'<i class="error-text">'+esc(file.error)+'</i>':file.count+" سجل")+'</b></div>').join("");
+ $("previewPatterns").innerHTML=report.shapes.length?report.shapes.map((shape,index)=>'<article class="pattern-card"><div><b>قالب '+(index+1)+'</b><strong>'+shape.count+' سجل</strong></div><p>'+esc(shape.label)+'</p><small>الحقول: '+esc(shape.fields.join("، ")||"لا توجد")+(shape.extra.length?" · إضافي: "+esc(shape.extra.join("، ")):"")+'</small></article>').join(""):'<p class="muted">لم يتم التعرف على قوالب سجلات واضحة.</p>';
+ $("previewFields").innerHTML=Object.entries(report.fieldCounts).filter(([,count])=>count>0).map(([field,count])=>'<span class="field-chip"><b>'+esc(field)+'</b>'+count+'</span>').join("")||'<span class="muted">لم يتم استخراج حقول قياسية.</span>';
+ $("previewDuplicates").innerHTML=report.potentialDuplicateGroups.length?report.potentialDuplicateGroups.slice(0,8).map(group=>'<div class="preview-file"><span>'+esc(group.key.split(":")[0])+' · '+esc(group.items[0][group.key.split(":")[0]])+'</span><b>'+group.items.length+' سجلات محتملة</b></div>').join(""):'<p class="muted">لم تظهر معرفات مشتركة في عينة المعاينة.</p>';
+ $("previewSamples").innerHTML=report.lowConfidence.length?report.lowConfidence.map(record=>'<div class="preview-sample"><span>'+esc(record.source_file)+' · سطر '+record.source_line+'</span><b>'+record.confidence_avg+'%</b><p>'+esc(record.raw_text)+'</p></div>').join(""):'<p class="muted">لم تظهر سجلات منخفضة الثقة ضمن هذا الحد.</p>';
+ $("importPreview").classList.remove("hidden");
+ $("importPreview").scrollIntoView({behavior:"smooth",block:"start"});
+}
+async function importFiles(files){
+ const arr=[...files];if(!arr.length)return;
+ $("progressWrap").classList.remove("hidden");
+ $("progressLabel").textContent="فحص بنية الملفات قبل الاستيراد…";
+ $("progressBar").style.width="0%";
+ state.pendingImports=[];
+ for(let i=0;i<arr.length;i++){
+  const file=arr[i];
+  $("progressLabel").textContent="فحص "+file.name;
+  $("progressBar").style.width=Math.round(i/arr.length*100)+"%";
+  try{
+   const result=await readOne(file);
+   state.pendingImports.push(result);
+  }catch(error){
+   state.pendingImports.push({file:file.name,count:0,records:[],error:error.message});
+  }
+  await new Promise(resolve=>setTimeout(resolve,0));
+ }
+ $("progressBar").style.width="100%";
+ $("progressLabel").textContent="اكتمل الفحص الأولي";
+ const report=inspectImportBatch(state.pendingImports);
+ renderImportPreview(report);
+ $("confirmImport").disabled=!report.recordCount;
+ setTimeout(()=>$("progressWrap").classList.add("hidden"),1000);
+ status("اكتمل فحص الملفات. راجع القوالب والحقول قبل اعتماد الاستيراد.","success");
+}
+async function confirmPendingImport(){
+ const valid=state.pendingImports.filter(item=>!item.error&&item.records.length);
+ if(!valid.length){status("لا توجد سجلات صالحة للاستيراد.","error");return;}
+ let added=0;
+ valid.forEach(item=>{
+  item.records.forEach(record=>{record.id=state.nextId++;state.records.push(record);});
+  state.files.push(item.file);added+=item.records.length;
+ });
+ await saveWorkspace();
+ state.pendingImports=[];
+ $("importPreview").classList.add("hidden");
+ updateStats();view("database");
+ status("تم استيراد "+added+" سجل بعد مراجعة تقرير التحليل الأولي.","success");
+}
+function cancelPendingImport(){
+ state.pendingImports=[];
+ $("importPreview").classList.add("hidden");
+ $("confirmImport").disabled=true;
+ status("تم إلغاء الاستيراد؛ لم تتم إضافة السجلات المفحوصة إلى قاعدة البيانات.","info");
+}
+
 function sampleData(){
  const s=["Username: phantom_77","Password: Demo@12345","Phone: +967 771 234 567","Platform: Telegram","ID: 928371","","سارة أحمد | sara_90 | 8472910 | +966 55 123 4567 | https://instagram.com/sara_90","","Ahmed | ahmed.dev | ahmed@example.test | 777123456","Login: ghost_user : TestPass88","Profile URL: https://example.test/ghost_user"].join("\n");
  parseText(s,"بيانات تجريبية.txt",$("defaultCountry").value).forEach(r=>state.records.push(r));state.files.push("بيانات تجريبية.txt");saveWorkspace();updateStats();view("database");status("أضيفت بيانات اصطناعية للتجربة فقط.","success");
@@ -449,6 +557,7 @@ async function init(){
  $("clearAll").addEventListener("click",()=>{if(confirm("مسح السجلات من مساحة العمل؟")){state.records=[];state.files=[];state.nextId=1;saveWorkspace();updateStats();renderDb();status("تم مسح مساحة العمل.","info");}});
  $("scanDuplicates").addEventListener("click",showDuplicateReport);
  $("showImport").addEventListener("click",()=>view("import"));$("sampleData").addEventListener("click",sampleData);
+ $("confirmImport").addEventListener("click",confirmPendingImport);$("cancelImport").addEventListener("click",cancelPendingImport);
  $("recordModal").addEventListener("click",e=>{if(e.target===$("recordModal"))$("recordModal").classList.remove("open");});
  loadPhoneEngine();
 }
