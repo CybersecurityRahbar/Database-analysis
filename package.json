@@ -5,15 +5,17 @@
   "description": "Local-first unstructured database analyzer with Android packaging",
   "scripts": {
     "build:web": "node scripts/prepare-web.mjs",
-    "test": "node --test tests/parser.test.cjs",
+    "test": "node --test tests/*.test.cjs",
     "android:sync": "npm run build:web && cap sync android",
-    "android:add": "cap add android"
+    "android:add": "cap add android",
+    "android:assets": "node scripts/apply-android-icons.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.0.0",
     "@capacitor/core": "^8.0.0",
     "libphonenumber-js": "1.13.18",
-    "xlsx": "0.18.5"
+    "xlsx": "0.18.5",
+    "onnxruntime-web": "1.31.1"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.0.0"
