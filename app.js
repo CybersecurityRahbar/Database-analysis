@@ -169,13 +169,14 @@ function newRecord(raw,file,line){return{id:state.nextId++,display_name:"",accou
 function addExtra(r,key,val){if(!val)return;const k=key||"قيمة إضافية";(r.extra_fields[k]||(r.extra_fields[k]=[])).push(val);}
 function assign(r,field,value,confidence,sourceLabel=""){
  if(!value)return;
- if(field==="phone"){const p=detectPhone(value,$("defaultCountry").value,true);if(r.phone)addExtra(r,"هواتف إضافية",p?p.value:value);else{r.phone=p?p.value:value;r.phone_country=p?p.country:"غير محدد";}}
+ let confidenceScore=confidence;
+ if(field==="phone"){const p=detectPhone(value,$("defaultCountry").value,true);confidenceScore=p?Math.min(confidence,p.confidence):Math.min(confidence,.45);if(r.phone)addExtra(r,"هواتف إضافية",p?p.value:value);else{r.phone=p?p.value:value;r.phone_country=p?p.country:"غير محدد";}}
  else if(field==="url"&&r.url){if(/profile|account|user/i.test(sourceLabel))r.profile_url=value;else addExtra(r,"روابط إضافية",value);}
  else if(field==="url"&&/profile|account|user/i.test(sourceLabel))r.profile_url=value;
  else if(field==="platform_id"&&r.platform_id)r.other_identifiers.push(value);
  else if(["display_name","account_name","username","platform","platform_id","email","password","url","profile_url"].includes(field)){if(r[field])addExtra(r,sourceLabel||field,value);else r[field]=value;}
  else addExtra(r,sourceLabel||field,value);
- r.confidence.push(confidence);
+ r.confidence.push(confidenceScore);
 }
 function parseChunk(items,file,start,region){
  const raw=items.map(x=>x.text).join("\n"),r=newRecord(raw,file,start),free=[];
