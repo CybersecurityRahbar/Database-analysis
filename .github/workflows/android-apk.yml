@@ -6,64 +6,66 @@ on:
     paths:
       - "index.html"
       - "app.js"
+      - "semantic-engine.js"
       - "profile-worker.js"
       - "styles.css"
       - "package.json"
       - "capacitor.config.json"
+      - "assets/**"
+      - "models/**"
       - "scripts/**"
+      - "tests/**"
       - ".github/workflows/android-apk.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: android-apk-\${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-apk:
+    if: \${{ hashFiles('models/small_extractor.onnx.gz.b64') != '' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
-
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
-
+          cache: npm
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
-
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
-
       - name: Install Android SDK platform
         run: sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
-
       - name: Install JavaScript dependencies
         run: npm install
-
-      - name: Run parser tests
+      - name: Run parser and semantic-candidate tests
         run: npm test
-
-      - name: Prepare local web bundle
+      - name: Prepare offline web bundle and local ONNX model
         run: npm run build:web
-
       - name: Generate Android project
         run: npx cap add android
-
+      - name: Apply native Database Analysis launcher icon
+        run: node scripts/apply-android-icons.mjs
       - name: Sync Capacitor project
         run: npx cap sync android
-
       - name: Build debug APK
         run: |
           cd android
           chmod +x ./gradlew
           ./gradlew assembleDebug --stacktrace
-
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
