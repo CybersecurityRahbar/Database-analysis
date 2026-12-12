@@ -437,11 +437,11 @@ function csvExport(){
  return"\uFEFF"+[cols.map(x=>q(x[1])).join(","),...state.records.map(r=>cols.map(([k])=>q(r[k])).join(","))].join("\r\n");
 }
 function recordShape(record){
- const fields=["display_name","username","platform","platform_id","phone","email","password","url","profile_url"];
+ const fields=["display_name","account_name","username","platform","platform_id","phone","email","password","url","profile_url"];
  const present=fields.filter(key=>record[key]);
  const extra=Object.keys(record.extra_fields||{}).sort();
  return {key:present.join("+")+(extra.length?"+extra:"+extra.join("," ):""),label:present.map(key=>({
-  display_name:"اسم",username:"مستخدم",platform:"منصة",platform_id:"معرف",phone:"هاتف",
+  display_name:"اسم",account_name:"حساب",username:"مستخدم",platform:"منصة",platform_id:"معرف",phone:"هاتف",
   email:"بريد",password:"كلمة مرور",url:"رابط",profile_url:"رابط ملف"
  }[key])).join(" · ")+(extra.length?" · حقول إضافية":"")||"غير مصنف",fields:present,extra};
 }
