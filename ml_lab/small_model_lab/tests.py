@@ -112,7 +112,7 @@ class SyntheticCandidateTests(unittest.TestCase):
         self.assertTrue(collision_records)
         expected_context_fields = [
             "phone", "password", "platform_id", "port", "other",
-            "ip_address", "website_url", "admin_url",
+            "ip_address", "website_url", "admin_url", "role", "username", "email", "unresolved",
         ]
         for sample in collision_records[:100]:
             for field in expected_context_fields:
@@ -146,6 +146,23 @@ class SyntheticCandidateTests(unittest.TestCase):
         decoded = bytes(token - 1 for token in ids[start + 1:end]).decode("utf-8")
         self.assertEqual(decoded, sample["target_value"])
 
+
+
+    def test_unresolved_numeric_candidates_use_the_full_collision_context(self):
+        samples = generate_samples(3600, 6161, "train")
+        unresolved_collisions = [
+            item for item in samples
+            if item["label"] == "unresolved"
+            and item["case"] == "numeric-collision-composite"
+        ]
+        self.assertTrue(unresolved_collisions)
+        self.assertTrue(any(item["target_value"].isdigit() for item in unresolved_collisions))
+        sample = unresolved_collisions[0]
+        for field in ("phone", "password", "platform_id", "port", "other", "ip_address", "website_url", "admin_url", "role"):
+            aliases = TRAIN_ALIASES[field].get(sample["language"], TRAIN_ALIASES[field]["en"])
+            self.assertTrue(any(alias in sample["text"] for alias in aliases), f"{field} context missing")
+        self.assertEqual(sample["text"].count(TARGET_OPEN), 1)
+        self.assertEqual(sample["text"].count(TARGET_CLOSE), 1)
 
 class ModelShapeTests(unittest.TestCase):
     def test_classifier_outputs_one_logit_vector_per_sample(self):
