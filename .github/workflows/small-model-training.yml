@@ -1,0 +1,71 @@
+name: Small Model Training Lab
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "ml_lab/**"
+      - ".github/workflows/small-model-training.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: small-model-training-\${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  train-and-evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: ml_lab/requirements.txt
+
+      - name: Install CPU-only PyTorch
+        run: python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.5.1
+
+      - name: Install ONNX and numerical dependencies
+        run: python -m pip install -r ml_lab/requirements.txt
+
+      - name: Run synthetic-data and model-shape tests
+        run: python -m unittest discover -s ml_lab -p 'tests.py' -v
+
+      - name: Generate, train, export, and evaluate the model
+        run: >-
+          python -m ml_lab.small_model_lab.train
+          --train-count 4000
+          --validation-count 600
+          --test-count 900
+          --epochs 6
+          --batch-size 128
+          --output artifacts/model
+
+      - name: Enforce 20 MiB model-file limit
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          limit = 20 * 1024 * 1024
+          for name in ("small_extractor.onnx", "small_extractor.pt"):
+              model = Path("artifacts/model") / name
+              size = model.stat().st_size
+              print(f"{name}: {size:,} bytes ({size / 1024 / 1024:.3f} MiB)")
+              if size > limit:
+                  raise SystemExit(f"{name} exceeded the approved 20 MiB limit")
+          PY
+
+      - name: Upload model, metrics, and synthetic evaluation data
+        uses: actions/upload-artifact@v4
+        with:
+          name: database-analysis-small-model-lab
+          path: artifacts/model/
+          if-no-files-found: error
+          retention-days: 14
