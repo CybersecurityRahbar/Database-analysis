@@ -28,7 +28,7 @@
     <div class="sidebar-foot">
       <div class="engine-badge loading" id="phoneStatus">تحميل محرك التحقق…</div>
       <small>لا يتم إرسال محتوى الملفات إلى خادم خارجي.</small>
-      <small class="version">BUILD 0.2 · PREVIEW</small>
+      <small class="version">BUILD 0.3 · PREVIEW</small>
     </div>
   </aside>
 
@@ -86,6 +86,21 @@
         <div class="progress-meta"><span id="progressLabel">يتم التحليل…</span><span>PROCESSING</span></div>
         <div class="progress-track"><div id="progressBar"></div></div>
       </div>
+
+      <section id="importPreview" class="preflight-panel hidden">
+        <div class="preflight-heading">
+          <div><span class="eyebrow">PRE-IMPORT INTELLIGENCE</span><h2>تقرير فحص بنية الملفات</h2><p>هذه معاينة لما استخرجه المحرك. لم تُضف السجلات إلى قاعدة البيانات بعد.</p></div>
+          <div class="preflight-actions"><button class="btn btn-outline" id="cancelImport">إلغاء</button><button class="btn btn-primary" id="confirmImport" disabled>اعتماد الاستيراد</button></div>
+        </div>
+        <div id="previewSummary" class="preview-metrics"></div>
+        <div class="preflight-grid">
+          <article class="preflight-card"><h3>الملفات المفحوصة</h3><div id="previewFiles"></div></article>
+          <article class="preflight-card"><h3>الحقول المكتشفة</h3><div id="previewFields" class="field-chip-list"></div></article>
+          <article class="preflight-card wide"><h3>القوالب والأنماط المكتشفة</h3><div id="previewPatterns" class="pattern-list"></div></article>
+          <article class="preflight-card"><h3>معرفات مشتركة تحتاج انتباهًا</h3><div id="previewDuplicates"></div><small class="field-hint">التشابه لا يعني أن السجلات مكررة؛ لن يتم دمجها تلقائيًا.</small></article>
+          <article class="preflight-card"><h3>عينات منخفضة الثقة</h3><div id="previewSamples"></div></article>
+        </div>
+      </section>
 
       <div class="how-card">
         <div class="how-title"><span>✧</span><div><strong>كيف يتعامل المحرك مع الملف؟</strong><small>تحليل متعدد الأدلة بدل تقسيم النص عشوائيًا</small></div></div>
