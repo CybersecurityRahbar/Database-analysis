@@ -62,11 +62,11 @@
 
       <div class="import-layout">
         <div class="drop-panel" id="dropZone">
-          <input type="file" id="fileInput" multiple accept=".txt,.csv,.json,.html,.htm">
+          <input type="file" id="fileInput" multiple accept=".txt,.csv,.xlsx,.xls,.json,.html,.htm">
           <label for="fileInput" class="drop-content">
             <div class="upload-orbit"><span>⇧</span></div>
             <strong>اسحب الملفات إلى هنا أو اضغط للاختيار</strong>
-            <small>TXT · CSV · JSON · HTML — يمكنك اختيار عدة ملفات معًا</small>
+            <small>TXT · CSV · XLSX · XLS · JSON · HTML — يمكنك اختيار عدة ملفات معًا</small>
             <span class="btn btn-primary">اختيار الملفات</span>
           </label>
           <div class="drop-foot"><span>◉ معالجة على جهازك</span><span>لا حاجة إلى حساب أو خادم</span></div>
@@ -125,6 +125,7 @@
           <option value="">كل الحالات</option><option value="review">بحاجة إلى مراجعة</option><option value="ready">مكتملة</option>
         </select>
         <label class="show-secret"><input id="showPasswords" type="checkbox" checked><span>إظهار كلمات المرور</span></label>
+        <button class="btn btn-outline" id="scanDuplicates" disabled>⌕ فحص التكرارات</button>
         <button class="btn btn-danger-ghost" id="clearAll" disabled>مسح مساحة العمل</button>
       </div>
 
