@@ -165,7 +165,9 @@ function parseChunk(items,file,start,region){
    r.confidence.push(m.confidence);
   });
  }
- if(!r.account_name&&r.username)r.account_name=r.username;
+ return finalizeRecord(r);
+}
+function finalizeRecord(r){
  r.confidence_avg=r.confidence.length?Math.round(r.confidence.reduce((a,b)=>a+b,0)/r.confidence.length*100):0;
  const keys=["display_name","account_name","username","platform","platform_id","phone","email","password","url","profile_url"];
  if(!keys.some(k=>r[k])&&!Object.keys(r.extra_fields).length)return null;
@@ -188,10 +190,52 @@ function parseText(text,file,region){
 }
 function parseCsv(text){let rows=[],row=[],field="",quoted=false;for(let i=0;i<text.length;i++){const c=text[i];if(quoted){if(c==='"'){if(text[i+1]==='"'){field+='"';i++;}else quoted=false;}else field+=c;}else if(c==='"'&&!field)quoted=true;else if(c===","){row.push(field);field="";}else if(c==="\n"){row.push(field);rows.push(row);row=[];field="";}else if(c!=="\r")field+=c;}if(field||row.length){row.push(field);rows.push(row);}return rows;}
 function headerRow(rows){if(rows.length<2)return false;return rows[0].filter(x=>fieldFromLabel(x)).length>=Math.max(1,Math.ceil(rows[0].length*.35));}
-function rowsToRecords(rows,file,region){if(headerRow(rows))rows=rows.slice(1);return rows.map((row,i)=>parseChunk([{text:row.join(" | ")}],file,i+1,region)).filter(Boolean);}
+function rowsToRecords(rows,file,region){
+ if(!rows||!rows.length)return[];
+ const hasHeaders=headerRow(rows),headers=hasHeaders?rows[0].map((x,i)=>String(x||"").trim()||("عمود "+(i+1))):[];
+ const data=hasHeaders?rows.slice(1):rows;
+ return data.map((row,index)=>{
+  if(!row||!row.some(value=>String(value??"").trim()))return null;
+  if(!hasHeaders)return parseChunk([{text:row.map(value=>String(value??"")).join(" | ")}],file,index+1,region);
+  const raw=row.map(value=>String(value??"")).join(" | ");
+  const rec=newRecord(raw,file,index+2);
+  headers.forEach((label,col)=>{
+   const value=String(row[col]??"").trim();if(!value)return;
+   const field=fieldFromLabel(label);
+   if(field){
+    assign(rec,field,value,field==="phone"?.96:.99,label);
+    if(field==="url"&&!rec.platform)rec.platform=guessPlatform(value);
+   }else addExtra(rec,label,value);
+  });
+  return finalizeRecord(rec);
+ }).filter(Boolean);
+}
+async function loadSpreadsheetLibrary(){
+ if(window.XLSX)return window.XLSX;
+ await new Promise((resolve,reject)=>{
+  const script=document.createElement("script");
+  script.src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js";
+  script.async=true;script.onload=resolve;script.onerror=()=>reject(new Error("تعذر تحميل مكتبة Excel. يلزم اتصال بالإنترنت لهذه الصيغة."));
+  document.head.appendChild(script);
+ });
+ if(!window.XLSX)throw new Error("لم تتوفر مكتبة Excel بعد التحميل.");
+ return window.XLSX;
+}
 async function readOne(file){
- const ext=file.name.toLowerCase().split(".").pop(),text=await file.text(),region=$("defaultCountry").value;let records=[];
- if(ext==="txt")records=parseText(text,file.name,region);
+ const ext=file.name.toLowerCase().split(".").pop(),region=$("defaultCountry").value;let records=[];
+ if(ext==="xlsx"||ext==="xls"){
+  const XLSX=await loadSpreadsheetLibrary(),workbook=XLSX.read(await file.arrayBuffer(),{type:"array",cellDates:false});
+  workbook.SheetNames.forEach(name=>{
+   const rows=XLSX.utils.sheet_to_json(workbook.Sheets[name],{header:1,defval:"",raw:false});
+   records.push(...rowsToRecords(rows,file.name+" ["+name+"]",region));
+  });
+  return{records,file:file.name,count:records.length};
+ }
+ const text=await file.text();
+ if(ext==="txt"){
+  const rows=text.replace(/^\\uFEFF/,"").replace(/\\r\\n?/g,"\\n").split("\\n").filter(line=>line.trim()).map(splitLine);
+  records=headerRow(rows)?rowsToRecords(rows,file.name,region):parseText(text,file.name,region);
+ }
  else if(ext==="csv")records=rowsToRecords(parseCsv(text),file.name,region);
  else if(ext==="json"){const data=JSON.parse(text),items=Array.isArray(data)?data:(Array.isArray(data.records)?data.records:[data]);records=items.map((item,i)=>{const lines=[];if(item&&typeof item==="object")Object.entries(item).forEach(([k,v])=>{if(v==null||typeof v==="object")return;lines.push({text:k+": "+String(v)});});else lines.push({text:String(item)});return parseChunk(lines,file.name,i+1,region);}).filter(Boolean);}
  else if(ext==="html"||ext==="htm"){const doc=new DOMParser().parseFromString(text,"text/html"),rows=[...doc.querySelectorAll("table tr")].map(tr=>[...tr.querySelectorAll("th,td")].map(td=>td.textContent.trim())).filter(r=>r.length);records=rows.length?rowsToRecords(rows,file.name,region):parseText(doc.body?.innerText||text.replace(/<[^>]+>/g,"\n"),file.name,region);}
