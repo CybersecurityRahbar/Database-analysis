@@ -411,8 +411,59 @@ def _make_admin_composite(rng: random.Random, index: int, language: str, ood_ali
     }
 
 
+NUMERIC_COLLISION_FIELDS = {"phone", "password", "platform_id", "port", "other"}
+
+
+def _make_numeric_collision_sample(
+    rng: random.Random,
+    index: int,
+    split: str,
+    target_field: str,
+    language: str,
+) -> dict:
+    """Place similarly shaped numeric candidates together in one record."""
+    alias_mode = "validation" if split == "ood_validation" else split == "ood"
+    fields = [
+        "display_name", "phone", "password", "platform_id", "port",
+        "other", "ip_address", "username", "email", "email",
+        "website_url", "admin_url", "role",
+    ]
+    pairs = []
+    target_value = ""
+    format_pool = OOD_RECORD_FORMATS if split in {"test", "ood", "ood_validation"} else RECORD_FORMATS
+    for position, field_name in enumerate(fields):
+        pair, value = render_pair(
+            rng,
+            field_name,
+            index + position * 7919,
+            language,
+            ood_alias=(alias_mode if field_name == target_field else False),
+            target=field_name == target_field and not any(
+                prior == target_field for prior in fields[:position]
+            ),
+            format_name=rng.choice(format_pool),
+        )
+        pairs.append(pair)
+        if field_name == target_field and not target_value:
+            target_value = value
+
+    rng.shuffle(pairs)
+    text = rng.choice(["\n", " | ", " ; ", "\t", " || "]).join(pairs)
+    return {
+        "text": text,
+        "label": target_field,
+        "target_value": target_value,
+        "language": language,
+        "schema_version": SCHEMA_VERSION,
+        "case": "numeric-collision-composite",
+        "ood_alias": bool(alias_mode),
+    }
+
+
 def make_sample(rng: random.Random, index: int, split: str, field: str) -> dict:
     language = choose_language(rng)
+    if field in NUMERIC_COLLISION_FIELDS and rng.random() < 0.72:
+        return _make_numeric_collision_sample(rng, index, split, field, language)
     ood_alias = "validation" if split == "ood_validation" else split == "ood"
     if split in {"test", "validation"} and rng.random() < 0.18:
         return _make_admin_composite(rng, index, language, ood_alias=(split == "test" and rng.random() < 0.5))
@@ -471,7 +522,7 @@ def generate_samples(count: int, seed: int, split: str) -> list[dict]:
     if split not in {"train", "validation", "test", "ood", "ood_validation"}:
         raise ValueError(f"Unknown split: {split}")
     rng = random.Random(seed)
-    fields = LABELS[1:] * ((count + len(LABELS[1:]) - 1) // len(LABELS[1:]))
+    fields = LABELS * ((count + len(LABELS) - 1) // len(LABELS))
     rng.shuffle(fields)
     samples = [
         make_sample(rng, seed * 100000 + i, split, fields[i])
