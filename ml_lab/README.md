@@ -1,53 +1,83 @@
-# Compact Semantic Extraction Lab
+# Compact Multilingual Semantic Classifier Lab
 
-This is the first reproducible training lab for the Database Analysis project. **Training runs in GitHub Actions on the repository; it does not run on the user's phone or require the user's computer.** The phone will only run inference after a trained model has passed the quality gate and been integrated in a later step.
+This is the isolated training and evaluation laboratory for the Database Analysis app. Training runs in GitHub Actions on a hosted Linux CPU runner. It does not train on the user's phone or require their computer. The phone will only run inference after the candidate model passes the quality gates and is integrated in a later step.
 
-## What is being trained?
+## Model task
 
-A small, byte-level, dilated gated-CNN candidate classifier. It is not a chat model and it does not generate text. The structural reader identifies a candidate value and surrounds it with the explicit markers `<VALUE>` and `</VALUE>` in its field context (for example `Number: <VALUE>+999 12345678</VALUE>`). The model uses the key label, candidate value, and neighboring fields to classify that candidate.
+The model is a compact UTF-8 byte-level gated CNN. It is not a chat model and does not generate text. A structural reader must first identify a candidate value and mark it with <VALUE> and </VALUE> inside its original record context. The classifier separately pools the marked candidate bytes and the surrounding record bytes, then predicts the field type.
 
-Supported tags in this experimental version:
+This design is intentionally different from the first baseline: it does not summarize the entire record into one pooled vector, and it can see multiple neighboring fields while keeping the target candidate isolated.
 
-- `display_name`, `account_name`, `username`
-- `phone`, `email`, `password`
-- `platform_id`, `url`, `platform`
-- `other` for known auxiliary fields such as department/document codes
-- `unresolved` for ambiguous or unknown labels
+## Labels
 
-The `unresolved` class is intentional: unknown or ambiguous content must not be forced into a username, password, phone, or ID. The original text remains in the dataset and must always be preserved by the caller.
+- Identity/account: display_name, account_name, username
+- Credentials/contact: phone, email, password
+- Identifiers and links: platform_id, url, website_url, admin_url
+- Host and access data: platform, ip_address, port, role, server
+- Safe fallback: other, unresolved
 
-## Data privacy
+website_url is for ordinary website/domain/homepage links. admin_url is for management or administration endpoints and paths such as /admin, /administrator, /wp-admin, /control, /panel/login and their Russian/Arabic label equivalents. These are synthetic examples on .invalid domains or reserved documentation IP ranges; the lab does not access real admin portals.
 
-The lab generates all training, validation, and test examples synthetically. It does not read production TXT/CSV/XLSX files, user databases, passwords, or personal information. Email addresses use the reserved `.invalid` domain and phone-like examples use fictitious calling code `+999`.
+The unresolved class is intentional. Unknown or ambiguous content must not be forced into username/password/phone/ID. The calling parser must preserve the full original text and all values even when the classifier abstains.
+
+## Hard multilingual data
+
+All train, validation, calibration and test examples are generated locally by generate_data.py; the script does not read user TXT/CSV/XLSX files, user databases, passwords, or personal information.
+
+The data generator targets the distribution the user described:
+- English: approximately 70%
+- Russian: approximately 22%
+- Arabic: approximately 8%
+
+The expanded generator includes:
+- many English/Russian/Arabic aliases for each label, including plural forms and alternative wording;
+- website URLs, subdomains, domains, homepage links, profile links, admin panels and admin paths;
+- usernames/passwords alongside website/admin URLs;
+- server hostnames, reserved example IP addresses, service ports and roles such as admin, root, operator, and moderator;
+- numeric-only passwords, numeric platform IDs, numeric phone-shaped values, ports and document/department references to make shape-only guesses fail;
+- multi-field records, JSON-like, INI-like, pipe, tab, key/value and multiline layouts;
+- different neighboring fields, mixed languages, separators, orderings and harmless noise;
+- multiple email candidates and long/mixed records.
+
+Synthetic email addresses end in .invalid. Website hostnames also end in .invalid. IP examples use documentation-only ranges (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24). The lab uses fictional phone code +999.
+
+## Evaluation protocol
+
+The workflow produces separate evaluations:
+1. Known-alias hard test: unseen generated values and different record layouts, but field labels are from the training alias vocabulary.
+2. Unseen-alias OOD test: field-label phrases deliberately excluded from training and from confidence calibration.
+3. OOD calibration split: separate unseen phrases used only to choose the confidence threshold; it does not share phrases with the final OOD test.
+
+Metrics include candidate accuracy, macro-F1, per-class precision/recall/F1, English/Russian/Arabic breakdown, confidence-gated coverage/accuracy, confusion matrices, and confusions among numeric/network-like categories. The confidence threshold is selected on the known validation set plus a distinct OOD calibration set, preferring at least 99.5% accuracy on accepted candidates. Candidates below the calibrated threshold or whose top class is unresolved must remain unresolved for review.
+
+The known-alias test and unseen-alias test answer different questions. Strong results on known aliases do not mean the model can understand arbitrary unknown wording. A low OOD result must be reported, not hidden or averaged away.
 
 ## Run in GitHub Actions
 
-1. Open the repository's **Actions** tab.
-2. Select **Small Model Training Lab**.
-3. Choose **Run workflow** on `main`.
-4. Wait for the workflow to finish, then download the `database-analysis-small-model-lab` artifact.
+1. Open the repository's Actions tab.
+2. Select Small Model Training Lab.
+3. Choose Run workflow on main.
+4. Download the database-analysis-small-model-lab artifact after the job succeeds.
 
-The artifact contains the trained checkpoint, ONNX model, label schema, generated synthetic sets, metrics, and model card. The first run is an experimental baseline; it does not automatically modify the Android APK or commit binary weights into the repository.
-
-A push to `main` that changes `ml_lab/**` or the training workflow also starts the lab automatically.
+The workflow runs five unit tests, generates 24,000 training examples, 3,400 known validation examples, 1,700 OOD calibration examples, 5,100 known-layout hard-test examples and 5,100 final OOD examples. It trains for 12 epochs, exports ONNX, compares ONNX Runtime output with PyTorch, checks the 20 MiB file limit and uploads all metrics and synthetic datasets.
 
 ## Run locally (optional)
 
 Python 3.11 is recommended. From the repository root:
 
-```bash
-python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.5.1
-python -m pip install -r ml_lab/requirements.txt
-python -m unittest discover -s ml_lab -p 'tests.py' -v
-python -m ml_lab.small_model_lab.train --output artifacts/model
-```
+    python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.5.1
+    python -m pip install -r ml_lab/requirements.txt
+    python -m unittest discover -s ml_lab -p tests.py -v
+    python -m ml_lab.small_model_lab.train --output artifacts/model
 
-## Model size gate
+## Model size and Android integration
 
-The workflow checks both the exported ONNX model and the training checkpoint against a strict 20 MiB per-file limit. The deployment candidate is the ONNX file; the PyTorch checkpoint is retained for reproducibility. The model's weight file is not the same as the Android inference runtime; a later Android integration must separately measure the added APK/AAB size and choose a suitably small runtime build. No runtime dependency is added to the current app in this lab stage.
+The workflow checks both the ONNX model and PyTorch checkpoint against a strict 20 MiB per-file limit. The ONNX file is the deployment candidate; the PyTorch checkpoint is retained for reproducible training. The model weights are separate from the Android inference runtime. No inference runtime, model file, or app parser code is changed by this lab stage. A later Android integration must separately measure the added APK/AAB size and test real device speed, memory and thermal behavior.
 
-## Evaluation
+## Current limitations
 
-The primary metrics are candidate-level accuracy and macro-F1, with per-class precision/recall/F1 and a confidence-gated coverage/accuracy report. Metrics also report phone/password/platform-ID confusions. The test set includes a held-out composite layout using `Number`, `Passwords`, a numeric department code, and two emails in one line; each target is marked separately. This tests semantic classification after candidate boundaries are identified by the structural reader.
-
-High synthetic metrics do not prove real-world accuracy. The inference helper already routes scores below 0.70 (and any `unresolved` top class) to `unresolved`. Before app integration, evaluate against additional held-out templates, calibrate that threshold, and ensure the full raw text remains recoverable.
+- This model classifies a candidate after another component has found its boundaries. It does not yet discover all fields from arbitrary raw files by itself.
+- Synthetic data cannot represent every real-world export or unknown label. Results must be validated against diverse, privacy-safe examples before app integration.
+- The final OOD aliases are unseen during training and calibration, but they are still a finite, deliberately constructed test set. They do not measure all possible user formats.
+- Candidate-level classification scores do not establish full-file extraction recall or guarantee that no values are lost. A structural parser and an explicit value-preservation audit are still required.
+- No Android runtime is bundled yet, and no on-device latency result is available.
