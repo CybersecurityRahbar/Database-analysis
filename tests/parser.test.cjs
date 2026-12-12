@@ -147,3 +147,25 @@ test("recognizes a country calling code without plus only when national length f
   assert.equal(phone.country, "YE");
   assert.equal(phone.value, "+967771234567");
 });
+
+test("profiles multiple file templates and flags shared identifiers without merging", () => {
+  const labelled = engine.parseText(
+    "Username: same_user\\nPassword: DemoPass1\\n\\nUsername: other_user\\nPassword: DemoPass2",
+    "labelled.txt",
+    "YE"
+  );
+  const delimited = engine.parseText(
+    "Ahmed | same_user | 928371 | 771234567 | https://example.test/ahmed\\nSara | sara_90 | 839201 | 772345678 | https://example.test/sara",
+    "rows.txt",
+    "YE"
+  );
+  const report = engine.inspectImportBatch([
+    { file: "labelled.txt", count: labelled.length, records: labelled },
+    { file: "rows.txt", count: delimited.length, records: delimited }
+  ]);
+
+  assert.equal(report.recordCount, 4);
+  assert.ok(report.shapes.length >= 2, "the report should identify more than one record template");
+  assert.ok(report.potentialDuplicateGroups.some(group => group.key === "username:same user"));
+  assert.equal(labelled.length + delimited.length, report.recordCount);
+});
