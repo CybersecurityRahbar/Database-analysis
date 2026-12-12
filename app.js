@@ -538,8 +538,12 @@ function cancelPendingImport(){
 }
 
 function sampleData(){
- const s=["Username: phantom_77","Password: Demo@12345","Phone: +967 771 234 567","Platform: Telegram","ID: 928371","","سارة أحمد | sara_90 | 8472910 | +966 55 123 4567 | https://instagram.com/sara_90","","Ahmed | ahmed.dev | ahmed@example.test | 777123456","Login: ghost_user : TestPass88","Profile URL: https://example.test/ghost_user"].join("\n");
- parseText(s,"بيانات تجريبية.txt",$("defaultCountry").value).forEach(r=>state.records.push(r));state.files.push("بيانات تجريبية.txt");saveWorkspace();updateStats();view("database");status("أضيفت بيانات اصطناعية للتجربة فقط.","success");
+ const text=["Username: phantom_77","Password: Demo@12345","Phone: +967 771 234 567","Platform: Telegram","ID: 928371","","سارة أحمد | sara_90 | 8472910 | +966 55 123 4567 | https://instagram.com/sara_90","","Ahmed | ahmed.dev | ahmed@example.test | 777123456","Login: ghost_user : TestPass88","Profile URL: https://example.test/ghost_user"].join("\\n");
+ const records=parseText(text,"بيانات تجريبية.txt",$("defaultCountry").value);
+ state.pendingImports=[{file:"بيانات تجريبية.txt",count:records.length,records}];
+ renderImportPreview(inspectImportBatch(state.pendingImports));
+ $("confirmImport").disabled=!records.length;
+ status("تم تجهيز بيانات اصطناعية. راجع تقرير الفحص ثم اعتمد الاستيراد.","success");
 }
 async function init(){
  $("defaultCountry").innerHTML=regions.map(([v,l])=>'<option value="'+v+'">'+l+'</option>').join("");setPhoneStatus();const restored=await restoreWorkspace();updateStats();if(restored)status("تم استعادة "+restored+" سجل محفوظ تلقائيًا على هذا الجهاز.","success");
