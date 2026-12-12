@@ -123,3 +123,27 @@ test("round-trips structured JSON records with password and extra fields intact"
   assert.deepEqual(Array.from(record.other_identifiers), ["alt-id"]);
   assert.equal(record.confidence_avg, 92);
 });
+
+test("learns repeated delimiter column roles across unlabelled TXT rows", () => {
+  const text = [
+    "Ahmed | ahmed_90 | 928371 | 771234567 | https://example.test/ahmed",
+    "Sara | sara_90 | 839201 | 772345678 | https://example.test/sara",
+    "Mona | mona_90 | 948271 | 773456789 | https://example.test/mona"
+  ].join("\n");
+  const records = engine.parseText(text, "repeated-pattern.txt", "YE");
+
+  assert.equal(records.length, 3);
+  assert.deepEqual(records.map(record => record.platform_id), ["928371", "839201", "948271"]);
+  assert.deepEqual(records.map(record => record.phone), ["771234567", "772345678", "773456789"]);
+  assert.equal(records[0].display_name, "Ahmed");
+});
+
+test("does not treat a random ten-digit number as a US phone based on its first digit", () => {
+  assert.equal(engine.detectPhone("1234567890", "YE"), null);
+});
+
+test("recognizes a country calling code without plus only when national length fits", () => {
+  const phone = engine.detectPhone("967771234567", "YE");
+  assert.equal(phone.country, "YE");
+  assert.equal(phone.value, "+967771234567");
+});
