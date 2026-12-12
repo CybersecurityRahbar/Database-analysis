@@ -1,7 +1,8 @@
 /* Database Analysis — context-aware extraction engine */
 (() => {
 "use strict";
-const PHONE_LIB_URL="https://cdn.jsdelivr.net/npm/libphonenumber-js@1.13.18/bundle/libphonenumber-max.js";
+const PHONE_LIB_URL="./vendor/libphonenumber-max.js";
+const PHONE_LIB_FALLBACK_URL="https://cdn.jsdelivr.net/npm/libphonenumber-js@1.13.18/bundle/libphonenumber-max.js";
 const $=id=>document.getElementById(id);
 const state={records:[],files:[],nextId:1,phoneEngine:null,phoneStatus:"loading",pendingImports:[]};
 let workspaceDbPromise=null;
@@ -80,10 +81,16 @@ function status(msg,kind="info"){const el=$("status");el.className="notice "+kin
 function setPhoneStatus(){const el=$("phoneStatus");if(!el)return;el.textContent=state.phoneStatus==="ready"?"التحقق الدولي جاهز":state.phoneStatus==="loading"?"تحميل محرك التحقق…":"تحقق أساسي دون اتصال";el.className="engine-badge "+state.phoneStatus;}
 function loadPhoneEngine(){
  if(window.libphonenumber){state.phoneEngine=window.libphonenumber;state.phoneStatus="ready";setPhoneStatus();return;}
- const s=document.createElement("script");s.src=PHONE_LIB_URL;s.async=true;
- s.onload=()=>{state.phoneEngine=window.libphonenumber||null;state.phoneStatus=state.phoneEngine?"ready":"fallback";setPhoneStatus();};
- s.onerror=()=>{state.phoneStatus="fallback";setPhoneStatus();};
- document.head.appendChild(s);
+ const load=(source,onFailure)=>{
+  const script=document.createElement("script");script.src=source;script.async=true;
+  script.onload=()=>{state.phoneEngine=window.libphonenumber||null;state.phoneStatus=state.phoneEngine?"ready":"fallback";setPhoneStatus();};
+  script.onerror=onFailure;
+  document.head.appendChild(script);
+ };
+ load(PHONE_LIB_URL,()=>{
+  if(navigator.onLine)load(PHONE_LIB_FALLBACK_URL,()=>{state.phoneStatus="fallback";setPhoneStatus();});
+  else{state.phoneStatus="fallback";setPhoneStatus();}
+ });
 }
 function fieldFromLabel(label){const k=norm(label);for(const [field,list] of Object.entries(aliases)){if(list.some(x=>norm(x)===k))return field;}return null;}
 function phoneFallback(value,region,international){
@@ -337,14 +344,19 @@ function rowsToRecords(rows,file,region){
 }
 async function loadSpreadsheetLibrary(){
  if(window.XLSX)return window.XLSX;
- await new Promise((resolve,reject)=>{
-  const script=document.createElement("script");
-  script.src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js";
-  script.async=true;script.onload=resolve;script.onerror=()=>reject(new Error("تعذر تحميل مكتبة Excel. يلزم اتصال بالإنترنت لهذه الصيغة."));
-  document.head.appendChild(script);
- });
- if(!window.XLSX)throw new Error("لم تتوفر مكتبة Excel بعد التحميل.");
- return window.XLSX;
+ const sources=["./vendor/xlsx.full.min.js","https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"];
+ let lastError=null;
+ for(const source of sources){
+  try{
+   await new Promise((resolve,reject)=>{
+    const script=document.createElement("script");script.src=source;script.async=true;
+    script.onload=resolve;script.onerror=()=>reject(new Error("تعذر تحميل "+source));
+    document.head.appendChild(script);
+   });
+   if(window.XLSX)return window.XLSX;
+  }catch(error){lastError=error;}
+ }
+ throw new Error(lastError?lastError.message:"تعذر تحميل مكتبة Excel.");
 }
 function jsonToRecords(data,file,region){
  const items=Array.isArray(data)?data:(data&&Array.isArray(data.records)?data.records:[data]);
