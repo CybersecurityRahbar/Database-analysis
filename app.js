@@ -180,7 +180,7 @@ function classify(raw,region,index,total){
  if(/^[A-Za-z0-9!@#$%^&*()_+=[\]{};:,.?~-]{6,80}$/.test(v)&&/[A-Za-z]/.test(v)&&/[\d!@#$%^&*()_+=[\]{};:,.?~-]/.test(v))return{type:"password",confidence:.58};
  return{type:"extra",confidence:.35};
 }
-function newRecord(raw,file,line){return{id:state.nextId++,display_name:"",account_name:"",username:"",platform:"",platform_id:"",phone:"",phone_country:"",email:"",password:"",url:"",profile_url:"",other_identifiers:[],extra_fields:{},raw_text:raw,source_file:file,source_line:line,confidence:[],confidence_avg:0,review_status:"review"};}
+function newRecord(raw,file,line){return{id:state.nextId++,display_name:"",account_name:"",username:"",platform:"",platform_id:"",phone:"",phone_country:"",email:"",password:"",url:"",profile_url:"",other_identifiers:[],extra_fields:{},ml_suggestions:[],ml_analysis:null,raw_text:raw,source_file:file,source_line:line,confidence:[],confidence_avg:0,review_status:"review"};}
 function addExtra(r,key,val){if(!val)return;const k=key||"قيمة إضافية";(r.extra_fields[k]||(r.extra_fields[k]=[])).push(val);}
 function assign(r,field,value,confidence,sourceLabel=""){
  if(!value)return;
@@ -263,6 +263,92 @@ function finalizeRecord(r){
  if(!keys.some(k=>r[k])&&!Object.keys(r.extra_fields).length)return null;
  r.review_status=r.confidence_avg>=85?"ready":"review";return r;
 }
+
+const ML_CONFIDENCE_THRESHOLD=.78;
+function setSemanticStatus(mode,message){
+ const el=$("mlStatus");if(!el)return;
+ el.className="engine-badge "+(mode==="ready"?"ready":mode==="loading"?"loading":"fallback");
+ el.textContent=message;
+}
+function hasRecordValue(record,value){
+ if(!value)return false;
+ const fields=["display_name","account_name","username","platform","platform_id","phone","email","password","url","profile_url"];
+ if(fields.some(field=>record[field]===value))return true;
+ if((record.other_identifiers||[]).includes(value))return true;
+ return Object.values(record.extra_fields||{}).some(values=>(Array.isArray(values)?values:[values]).includes(value));
+}
+function clearSourceExtra(record,label,value){
+ if(!label||!record.extra_fields||!Array.isArray(record.extra_fields[label]))return;
+ record.extra_fields[label]=record.extra_fields[label].filter(item=>item!==value);
+ if(!record.extra_fields[label].length)delete record.extra_fields[label];
+}
+function addMlSuggestion(record,candidate,prediction){
+ if(!Array.isArray(record.ml_suggestions))record.ml_suggestions=[];
+ if(!record.ml_suggestions.some(item=>item.field===prediction.label&&item.value===candidate.value)){
+  record.ml_suggestions.push({field:prediction.label,value:candidate.value,confidence:Math.round(prediction.confidence*100),source_label:candidate.label||"",accepted:Boolean(prediction.accepted)});
+ }
+ record.review_status="review";
+}
+function applySemanticPrediction(record,candidate,prediction){
+ const value=candidate.value,field=prediction.label,score=prediction.confidence;
+ if(!prediction.accepted||score<ML_CONFIDENCE_THRESHOLD||field==="unresolved"){
+  addMlSuggestion(record,candidate,{...prediction,accepted:false});return false;
+ }
+ const primary=["display_name","account_name","username","platform","platform_id","phone","email","password","url","profile_url"];
+ const target=field==="website_url"?"url":field;
+ if(primary.includes(target)){
+  if(record[target]===value){clearSourceExtra(record,candidate.label,value);return false;}
+  if(record[target]&&record[target]!==value){addMlSuggestion(record,candidate,prediction);return false;}
+  const conflict=primary.find(key=>key!==target&&record[key]===value);
+  if(conflict){addMlSuggestion(record,candidate,prediction);return false;}
+  if(hasRecordValue(record,value)){clearSourceExtra(record,candidate.label,value);return false;}
+  if(target==="phone"){
+   const parsed=detectPhone(value,$("defaultCountry").value,true);
+   if(!parsed||parsed.confidence<.70){addMlSuggestion(record,candidate,{...prediction,accepted:false});return false;}
+   assign(record,"phone",parsed.value,score,"ML");
+  }else{
+   assign(record,target,value,score,"ML");
+   if(field==="website_url"&&record.url===value)addExtra(record,"نوع الرابط","website_url");
+  }
+  clearSourceExtra(record,candidate.label,value);return true;
+ }
+ if(hasRecordValue(record,value)){clearSourceExtra(record,candidate.label,value);return false;}
+ const names={admin_url:"مسارات الإدارة المقترحة",ip_address:"عناوين IP",port:"منافذ الشبكة",role:"الأدوار والصلاحيات",server:"الخوادم والمضيفون",other:"حقول أخرى",website_url:"روابط المواقع"};
+ addExtra(record,names[field]||("اقتراح النموذج: "+field),value);
+ record.confidence.push(score);
+ clearSourceExtra(record,candidate.label,value);return true;
+}
+async function enrichRecordsWithSemanticModel(records){
+ const api=window.SemanticFieldModel;
+ if(!api||!records.length)return {analyzed:0,accepted:0,available:false};
+ const work=[];
+ try{
+  setSemanticStatus("loading","تحميل المصنف الدلالي المحلي…");
+  await api.initialize();
+  for(const record of records){
+   for(const candidate of api.extractCandidates(record.raw_text||"")){
+    if(candidate.label&&fieldFromLabel(candidate.label))continue;
+    if(candidate.value.length>=2)work.push({record,candidate});
+   }
+  }
+  const predictions=await api.classifyMarkedTexts(work.map(item=>item.candidate.markedText));
+  let accepted=0;
+  work.forEach((item,index)=>{if(applySemanticPrediction(item.record,item.candidate,predictions[index]))accepted++;});
+  const counts=new Map();work.forEach(item=>counts.set(item.record,(counts.get(item.record)||0)+1));
+  for(const [record,count] of counts){
+   finalizeRecord(record);
+   record.ml_analysis={candidate_count:count,promoted_count:record.ml_suggestions?.filter(x=>x.accepted).length||0,review_count:record.ml_suggestions?.filter(x=>!x.accepted).length||0};
+   if(record.ml_suggestions?.length)record.review_status="review";
+  }
+  setSemanticStatus("ready","المصنف الدلالي المحلي جاهز");
+  return {analyzed:work.length,accepted,available:true};
+ }catch(error){
+  console.warn("Local semantic model unavailable; base parser remains active:",error);
+  setSemanticStatus("fallback","النموذج غير متاح · التحليل الأساسي مستمر");
+  return {analyzed:0,accepted:0,available:false,error:String(error?.message||error)};
+ }
+}
+
 function detectLineDelimiter(line){
  const options=["|","\t","; ",",",";"];
  let best=null;
@@ -420,7 +506,7 @@ function renderDb(){
 }
 function renderReview(){
  const items=state.records.filter(r=>r.review_status!=="ready").slice(0,100);$("reviewCount").textContent=items.length+" سجل يحتاج مراجعة";
- $("reviewList").innerHTML=items.length?items.map(r=>'<article class="review-card"><div class="review-top"><strong>سجل #'+r.id+'</strong><span class="confidence low">'+r.confidence_avg+'% ثقة</span></div><p class="raw-preview">'+esc(r.raw_text)+'</p><div class="review-grid">'+[["display_name","اسم العرض"],["username","اسم المستخدم"],["platform_id","المعرف"],["phone","الهاتف"],["email","البريد"],["password","كلمة المرور"]].map(([k,l])=>'<label>'+l+'<input data-edit="'+k+'" data-id="'+r.id+'" value="'+esc(r[k])+'"></label>').join("")+'</div><div class="review-actions"><button class="btn small" data-approve="'+r.id+'">اعتماد السجل</button><span class="muted">'+esc(r.source_file)+' · سطر '+r.source_line+'</span></div></article>').join(""):'<div class="empty-state"><span>✓</span><h3>لا توجد سجلات معلقة</h3><p>أضف ملفات أو راجع السجلات غير المؤكدة.</p></div>';
+ $("reviewList").innerHTML=items.length?items.map(r=>'<article class="review-card"><div class="review-top"><strong>سجل #'+r.id+'</strong><span class="confidence low">'+r.confidence_avg+'% ثقة</span></div>'+(r.ml_suggestions?.length?'<div class="ml-suggestions"><b>اقتراحات النموذج الدلالي</b>'+r.ml_suggestions.map(s=>'<div>'+esc(s.field)+' · '+esc(s.value)+' · '+s.confidence+'%</div>').join("")+'</div>':"")+'<p class="raw-preview">'+esc(r.raw_text)+'</p><div class="review-grid">'+[["display_name","اسم العرض"],["username","اسم المستخدم"],["platform_id","المعرف"],["phone","الهاتف"],["email","البريد"],["password","كلمة المرور"]].map(([k,l])=>'<label>'+l+'<input data-edit="'+k+'" data-id="'+r.id+'" value="'+esc(r[k])+'"></label>').join("")+'</div><div class="review-actions"><button class="btn small" data-approve="'+r.id+'">اعتماد السجل</button><span class="muted">'+esc(r.source_file)+' · سطر '+r.source_line+'</span></div></article>').join(""):'<div class="empty-state"><span>✓</span><h3>لا توجد سجلات معلقة</h3><p>أضف ملفات أو راجع السجلات غير المؤكدة.</p></div>';
  $("reviewList").querySelectorAll("[data-edit]").forEach(el=>el.addEventListener("change",()=>{const r=state.records.find(x=>x.id===+el.dataset.id);if(r){r[el.dataset.edit]=el.value.trim();saveWorkspace();}}));
  $("reviewList").querySelectorAll("[data-approve]").forEach(b=>b.addEventListener("click",()=>{const r=state.records.find(x=>x.id===+b.dataset.approve);if(r)r.review_status="ready";saveWorkspace();updateStats();renderReview();}));
 }
@@ -558,6 +644,7 @@ async function importFiles(files){
   $("progressBar").style.width=Math.round(i/arr.length*100)+"%";
   try{
    const result=await readOne(file);
+   if(result.records?.length)await enrichRecordsWithSemanticModel(result.records);
    state.pendingImports.push(result);
   }catch(error){
    state.pendingImports.push({file:file.name,count:0,records:[],error:error.message});
@@ -596,6 +683,7 @@ function cancelPendingImport(){
 async function sampleData(){
  const text=["Username: phantom_77","Password: Demo@12345","Phone: +967 771 234 567","Platform: Telegram","ID: 928371","","سارة أحمد | sara_90 | 8472910 | +966 55 123 4567 | https://instagram.com/sara_90","","Ahmed | ahmed.dev | ahmed@example.test | 777123456","Login: ghost_user : TestPass88","Profile URL: https://example.test/ghost_user"].join("\\n");
  const records=parseText(text,"بيانات تجريبية.txt",$("defaultCountry").value);
+ await enrichRecordsWithSemanticModel(records);
  state.pendingImports=[{file:"بيانات تجريبية.txt",count:records.length,records}];
  renderImportPreview(await inspectImportBatchAsync(state.pendingImports));
  $("confirmImport").disabled=!records.length;
@@ -620,7 +708,8 @@ async function init(){
  $("confirmImport").addEventListener("click",confirmPendingImport);$("cancelImport").addEventListener("click",cancelPendingImport);
  $("recordModal").addEventListener("click",e=>{if(e.target===$("recordModal"))$("recordModal").classList.remove("open");});
  loadPhoneEngine();
+ setSemanticStatus("loading","المصنف الدلالي سيعمل محليًا عند الاستيراد");
 }
-window.DatabaseAnalyzerEngine=Object.freeze({parseText,parseRows:rowsToRecords,jsonToRecords,inferTextColumnHints,inspectImportBatch,inspectImportBatchAsync,detectPhone,fieldFromLabel,splitLine,guessPlatform});
+window.DatabaseAnalyzerEngine=Object.freeze({parseText,parseRows:rowsToRecords,jsonToRecords,inferTextColumnHints,inspectImportBatch,inspectImportBatchAsync,detectPhone,fieldFromLabel,splitLine,guessPlatform,enrichRecordsWithSemanticModel});
 document.addEventListener("DOMContentLoaded",init);
 })();
