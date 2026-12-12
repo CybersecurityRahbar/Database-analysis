@@ -198,7 +198,7 @@ OOD_ALIASES = {
 # A second, disjoint synonym set is used only for confidence calibration.
 # The final OOD test uses OOD_ALIASES, so its phrases never appear in calibration.
 OOD_VALIDATION_ALIASES = {
-    "display_name": {"en": ["Registered person", "Profile owner"], "ru": ["Зарегистрированное лицо", "Владелец профиля"], "ar": ["الشخص المسجل", "مالك الملف"]},
+    "display_name": {"en": ["Registered person", "Profile owner"], "ru": ["Человек в записи", "Владелец профиля"], "ar": ["الشخص المسجل", "مالك الملف"]},
     "account_name": {"en": ["Workspace title", "Account heading"], "ru": ["Заголовок аккаунта", "Имя рабочего пространства"], "ar": ["عنوان مساحة العمل", "رأس الحساب"]},
     "username": {"en": ["Authentication user", "Login identifier"], "ru": ["Пользователь для входа", "Логин-идентификатор"], "ar": ["مستخدم المصادقة", "معرف الدخول"]},
     "phone": {"en": ["Telephone contact", "Subscriber phone"], "ru": ["Телефон для связи", "Телефон абонента"], "ar": ["هاتف التواصل", "هاتف المشترك"]},
