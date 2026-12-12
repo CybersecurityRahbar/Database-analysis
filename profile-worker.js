@@ -15,13 +15,13 @@ function normalize(value) {
 
 function recordShape(record) {
   const fields = [
-    "display_name", "username", "platform", "platform_id",
+    "display_name", "account_name", "username", "platform", "platform_id",
     "phone", "email", "password", "url", "profile_url"
   ];
   const present = fields.filter(field => Boolean(record[field]));
   const extra = Object.keys(record.extra_fields || {}).sort();
   const labels = {
-    display_name: "اسم", username: "مستخدم", platform: "منصة",
+    display_name: "اسم", account_name: "حساب", username: "مستخدم", platform: "منصة",
     platform_id: "معرف", phone: "هاتف", email: "بريد",
     password: "كلمة مرور", url: "رابط", profile_url: "رابط ملف"
   };
