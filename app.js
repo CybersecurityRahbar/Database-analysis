@@ -487,6 +487,50 @@ function inspectImportBatch(batch){
   labelledRecords:records.filter(record=>record.raw_text.split("\n").some(line=>labeledLine(line))).length
  };
 }
+function inspectImportBatchAsync(batch){
+ if(typeof Worker==="undefined")return Promise.resolve(inspectImportBatch(batch));
+ return new Promise(resolve=>{
+  let settled=false;
+  let worker;
+  const finish=report=>{
+   if(settled)return;
+   settled=true;
+   if(worker)worker.terminate();
+   resolve(report);
+  };
+  try{
+   worker=new Worker("./profile-worker.js");
+   worker.onerror=()=>finish(inspectImportBatch(batch));
+   worker.onmessage=event=>{
+    if(event.data&&event.data.ok&&event.data.report)finish(event.data.report);
+    else finish(inspectImportBatch(batch));
+   };
+   const records=batch.flatMap(item=>item.records||[]).map(record=>({
+    id:record.id,
+    display_name:record.display_name,
+    account_name:record.account_name,
+    username:record.username,
+    platform:record.platform,
+    platform_id:record.platform_id,
+    phone:record.phone,
+    email:record.email,
+    password:record.password,
+    url:record.url,
+    profile_url:record.profile_url,
+    extra_fields:record.extra_fields,
+    confidence_avg:record.confidence_avg,
+    review_status:record.review_status,
+    source_file:record.source_file,
+    source_line:record.source_line,
+    raw_text:record.confidence_avg<75?record.raw_text:""
+   }));
+   worker.postMessage({
+    files:batch.map(item=>({name:item.file,count:item.count,error:item.error||""})),
+    records
+   });
+  }catch(_){finish(inspectImportBatch(batch));}
+ });
+}
 function renderImportPreview(report){
  $("previewSummary").innerHTML=[
   ["السجلات المكتشفة",report.recordCount,"RECORDS"],
@@ -522,7 +566,7 @@ async function importFiles(files){
  }
  $("progressBar").style.width="100%";
  $("progressLabel").textContent="اكتمل الفحص الأولي";
- const report=inspectImportBatch(state.pendingImports);
+ const report=await inspectImportBatchAsync(state.pendingImports);
  renderImportPreview(report);
  $("confirmImport").disabled=!report.recordCount;
  setTimeout(()=>$("progressWrap").classList.add("hidden"),1000);
@@ -549,11 +593,11 @@ function cancelPendingImport(){
  status("تم إلغاء الاستيراد؛ لم تتم إضافة السجلات المفحوصة إلى قاعدة البيانات.","info");
 }
 
-function sampleData(){
+async function sampleData(){
  const text=["Username: phantom_77","Password: Demo@12345","Phone: +967 771 234 567","Platform: Telegram","ID: 928371","","سارة أحمد | sara_90 | 8472910 | +966 55 123 4567 | https://instagram.com/sara_90","","Ahmed | ahmed.dev | ahmed@example.test | 777123456","Login: ghost_user : TestPass88","Profile URL: https://example.test/ghost_user"].join("\\n");
  const records=parseText(text,"بيانات تجريبية.txt",$("defaultCountry").value);
  state.pendingImports=[{file:"بيانات تجريبية.txt",count:records.length,records}];
- renderImportPreview(inspectImportBatch(state.pendingImports));
+ renderImportPreview(await inspectImportBatchAsync(state.pendingImports));
  $("confirmImport").disabled=!records.length;
  status("تم تجهيز بيانات اصطناعية. راجع تقرير الفحص ثم اعتمد الاستيراد.","success");
 }
@@ -577,6 +621,6 @@ async function init(){
  $("recordModal").addEventListener("click",e=>{if(e.target===$("recordModal"))$("recordModal").classList.remove("open");});
  loadPhoneEngine();
 }
-window.DatabaseAnalyzerEngine=Object.freeze({parseText,parseRows:rowsToRecords,jsonToRecords,inferTextColumnHints,inspectImportBatch,detectPhone,fieldFromLabel,splitLine,guessPlatform});
+window.DatabaseAnalyzerEngine=Object.freeze({parseText,parseRows:rowsToRecords,jsonToRecords,inferTextColumnHints,inspectImportBatch,inspectImportBatchAsync,detectPhone,fieldFromLabel,splitLine,guessPlatform});
 document.addEventListener("DOMContentLoaded",init);
 })();
