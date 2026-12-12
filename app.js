@@ -178,7 +178,7 @@ function assign(r,field,value,confidence,sourceLabel=""){
  else addExtra(r,sourceLabel||field,value);
  r.confidence.push(confidenceScore);
 }
-function parseChunk(items,file,start,region){
+function parseChunk(items,file,start,region,columnHints=null){
  const raw=items.map(x=>x.text).join("\n"),r=newRecord(raw,file,start),free=[];
  let labelled=false;
  for(const item of items){
@@ -220,7 +220,19 @@ function parseChunk(items,file,start,region){
    if(login&&secret){assign(r,a.type,cells[0],a.confidence,"login");assign(r,"password",cells[1],.72,"password");continue;}
   }
   cells.forEach((cell,i)=>{
-   const m=classify(cell,region,i,cells.length);if(m.type==="empty")return;
+   let m=classify(cell,region,i,cells.length);
+   const hint=columnHints&&columnHints[i];
+   if(hint==="phone"&&/^\\+?[0-9٠-٩۰-۹][0-9٠-٩۰-۹\\s().-]{6,}$/.test(cell)){
+    const phone=detectPhone(cell,region);
+    if(phone)m={type:"phone",confidence:Math.min(.78,Math.max(.62,phone.confidence)),phone};
+   }else if(hint==="platform_id"&&/^\\d{5,20}$/.test(ascii(cell).replace(/\\s/g,""))){
+    m={type:"platform_id",confidence:Math.max(.64,m.confidence)};
+   }else if(hint==="username"&&/^[A-Za-z0-9_.@-]{3,40}$/.test(cell)&&m.type==="extra"){
+    m={type:"username",confidence:.62};
+   }else if(hint==="display_name"&&/[\\p{L}]/u.test(cell)&&m.type==="extra"){
+    m={type:"display_name",confidence:.62};
+   }
+   if(m.type==="empty")return;
    if(m.type==="phone"&&m.phone){if(r.phone)addExtra(r,"هواتف إضافية",m.phone.value);else{r.phone=m.phone.value;r.phone_country=m.phone.country;}r.confidence.push(m.confidence);return;}
    if(m.type==="url"&&!r.platform)r.platform=guessPlatform(cell);
    if(["display_name","username","platform_id","email","password","url"].includes(m.type)&&!r[m.type]){r[m.type]=cell;r.confidence.push(m.confidence);return;}
@@ -236,6 +248,47 @@ function finalizeRecord(r){
  if(!keys.some(k=>r[k])&&!Object.keys(r.extra_fields).length)return null;
  r.review_status=r.confidence_avg>=85?"ready":"review";return r;
 }
+function detectLineDelimiter(line){
+ const options=["|","\\t","; ",",",";"];
+ let best=null;
+ options.forEach(delimiter=>{
+  const cells=splitCsvLine(line,delimiter);
+  if(cells.length<2||cells.filter(Boolean).length<2)return;
+  const score=cells.length+(delimiter==="|"?3:delimiter==="\\t"?2:0);
+  if(!best||score>best.score)best={delimiter,cells,score};
+ });
+ return best;
+}
+function inferTextColumnHints(lines,region){
+ const groups=new Map(),lineHints=new Map();
+ lines.forEach((line,index)=>{
+  if(!line.trim()||labeledLine(line))return;
+  const detected=detectLineDelimiter(line);
+  if(!detected)return;
+  const key=detected.delimiter+"|"+detected.cells.length;
+  if(!groups.has(key))groups.set(key,{rows:[],delimiter:detected.delimiter,count:detected.cells.length});
+  groups.get(key).rows.push({index,cells:detected.cells});
+ });
+ groups.forEach(group=>{
+  if(group.rows.length<2)return;
+  const hints=[];
+  for(let column=0;column<group.count;column++){
+   const counts=Object.create(null);let nonEmpty=0;
+   group.rows.forEach(row=>{
+    const value=String(row.cells[column]??"").trim();if(!value)return;
+    nonEmpty++;
+    const type=classify(value,region,column,group.count).type;
+    counts[type]=(counts[type]||0)+1;
+   });
+   const ranked=Object.entries(counts).sort((a,b)=>b[1]-a[1]);
+   const top=ranked[0];
+   const supported=["phone","platform_id","username","display_name","email","url","password"];
+   if(top&&supported.includes(top[0])&&nonEmpty>=2&&top[1]/nonEmpty>=.65)hints[column]=top[0];
+  }
+  if(hints.some(Boolean))group.rows.forEach(row=>lineHints.set(row.index,hints));
+ });
+ return lineHints;
+}
 function parseText(text,file,region){
  const lines=ascii(text).replace(/^\uFEFF/,"").replace(/\r\n?/g,"\n").split("\n"),records=[];
  let chunk=[],start=1;
@@ -244,7 +297,7 @@ function parseText(text,file,region){
   if(!line.trim()){flush();return;}
   if(!chunk.length)start=i+1;
   const parts=splitLine(line),label=labeledLine(line);
-  if(parts.length>1&&!label&&chunk.length===0){const r=parseChunk([{text:line}],file,i+1,region);if(r)records.push(r);return;}
+  if(parts.length>1&&!label&&chunk.length===0){const r=parseChunk([{text:line}],file,i+1,region,columnHints.get(i)||null);if(r)records.push(r);return;}
   if(label&&chunk.some(x=>{const prior=labeledLine(x.text);return prior&&prior.field===label.field&&["username","email","account_name","platform_id"].includes(label.field);})){flush();start=i+1;}
   chunk.push({text:line});
   if(!label&&chunk.length===1)flush();
@@ -390,6 +443,6 @@ async function init(){
  $("recordModal").addEventListener("click",e=>{if(e.target===$("recordModal"))$("recordModal").classList.remove("open");});
  loadPhoneEngine();
 }
-window.DatabaseAnalyzerEngine=Object.freeze({parseText,parseRows:rowsToRecords,jsonToRecords,detectPhone,fieldFromLabel,splitLine,guessPlatform});
+window.DatabaseAnalyzerEngine=Object.freeze({parseText,parseRows:rowsToRecords,jsonToRecords,inferTextColumnHints,detectPhone,fieldFromLabel,splitLine,guessPlatform});
 document.addEventListener("DOMContentLoaded",init);
 })();
