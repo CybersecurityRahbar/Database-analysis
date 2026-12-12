@@ -42,10 +42,12 @@ jobs:
       - name: Generate, train, export, and evaluate the model
         run: >-
           python -m ml_lab.small_model_lab.train
-          --train-count 4000
-          --validation-count 600
-          --test-count 900
-          --epochs 6
+          --train-count 24000
+          --validation-count 3400
+          --test-count 5100
+          --ood-count 5100
+          --ood-validation-count 1700
+          --epochs 12
           --batch-size 128
           --output artifacts/model
 
