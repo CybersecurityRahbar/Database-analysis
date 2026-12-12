@@ -80,7 +80,7 @@ function labeledLine(line){
  return{label,value,field:fieldFromLabel(label)};
 }
 function guessPlatform(url){
- try{const host=new URL(url.startsWith("www.")?"https://"+url:url).hostname.replace(/^www\./,"").toLowerCase();
+ try{const host=String(url).replace(/^https?:\/\//i,"").replace(/^www\./i,"").split(/[\/?#]/)[0].toLowerCase();
  const map=[["instagram.com","Instagram"],["facebook.com","Facebook"],["fb.com","Facebook"],["tiktok.com","TikTok"],["twitter.com","X"],["x.com","X"],["youtube.com","YouTube"],["t.me","Telegram"],["telegram.org","Telegram"],["vk.com","VK"],["linkedin.com","LinkedIn"],["snapchat.com","Snapchat"],["reddit.com","Reddit"]];
  const hit=map.find(([d])=>host===d||host.endsWith("."+d));return hit?hit[1]:host;}catch(_){return"";}
 }
@@ -227,6 +227,6 @@ function init(){
  $("recordModal").addEventListener("click",e=>{if(e.target===$("recordModal"))$("recordModal").classList.remove("open");});
  loadPhoneEngine();
 }
-window.DatabaseAnalyzerEngine=Object.freeze({parseText,detectPhone,fieldFromLabel,splitLine});
+window.DatabaseAnalyzerEngine=Object.freeze({parseText,detectPhone,fieldFromLabel,splitLine,guessPlatform});
 document.addEventListener("DOMContentLoaded",init);
 })();
