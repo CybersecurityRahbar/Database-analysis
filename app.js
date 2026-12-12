@@ -284,6 +284,30 @@ async function loadSpreadsheetLibrary(){
  if(!window.XLSX)throw new Error("لم تتوفر مكتبة Excel بعد التحميل.");
  return window.XLSX;
 }
+function jsonToRecords(data,file,region){
+ const items=Array.isArray(data)?data:(data&&Array.isArray(data.records)?data.records:[data]);
+ return items.map((item,index)=>{
+  if(item&&typeof item==="object"&&("raw_text" in item||"confidence_avg" in item||"source_file" in item)){
+   const record=newRecord(String(item.raw_text??JSON.stringify(item)),file,index+1),newId=record.id;
+   Object.assign(record,item);
+   record.id=newId;record.source_file=file;record.source_line=index+1;
+   record.other_identifiers=Array.isArray(item.other_identifiers)?item.other_identifiers:[];
+   record.extra_fields=item.extra_fields&&typeof item.extra_fields==="object"?item.extra_fields:{};
+   record.confidence=Array.isArray(item.confidence)?item.confidence:[Number(item.confidence_avg||0)/100];
+   record.confidence_avg=Number(item.confidence_avg)||0;
+   record.review_status=item.review_status==="ready"?"ready":"review";
+   return record;
+  }
+  const lines=[];
+  if(item&&typeof item==="object")Object.entries(item).forEach(([key,value])=>{
+   if(value==null)return;
+   const text=typeof value==="object"?JSON.stringify(value):String(value);
+   lines.push({text:key+": "+text});
+  });
+  else lines.push({text:String(item)});
+  return parseChunk(lines,file,index+1,region);
+ }).filter(Boolean);
+}
 async function readOne(file){
  const ext=file.name.toLowerCase().split(".").pop(),region=$("defaultCountry").value;let records=[];
  if(ext==="xlsx"||ext==="xls"){
@@ -300,7 +324,7 @@ async function readOne(file){
   records=headerRow(rows)?rowsToRecords(rows,file.name,region):parseText(text,file.name,region);
  }
  else if(ext==="csv")records=rowsToRecords(parseCsv(text),file.name,region);
- else if(ext==="json"){const data=JSON.parse(text),items=Array.isArray(data)?data:(Array.isArray(data.records)?data.records:[data]);records=items.map((item,i)=>{const lines=[];if(item&&typeof item==="object")Object.entries(item).forEach(([k,v])=>{if(v==null||typeof v==="object")return;lines.push({text:k+": "+String(v)});});else lines.push({text:String(item)});return parseChunk(lines,file.name,i+1,region);}).filter(Boolean);}
+ else if(ext==="json"){records=jsonToRecords(JSON.parse(text),file.name,region);}
  else if(ext==="html"||ext==="htm"){const doc=new DOMParser().parseFromString(text,"text/html"),rows=[...doc.querySelectorAll("table tr")].map(tr=>[...tr.querySelectorAll("th,td")].map(td=>td.textContent.trim())).filter(r=>r.length);records=rows.length?rowsToRecords(rows,file.name,region):parseText(doc.body?.innerText||text.replace(/<[^>]+>/g,"\n"),file.name,region);}
  else throw new Error("الصيغ المدعومة حاليًا: TXT وCSV وJSON وHTML.");
  return{records,file:file.name,count:records.length};
@@ -366,6 +390,6 @@ async function init(){
  $("recordModal").addEventListener("click",e=>{if(e.target===$("recordModal"))$("recordModal").classList.remove("open");});
  loadPhoneEngine();
 }
-window.DatabaseAnalyzerEngine=Object.freeze({parseText,parseRows:rowsToRecords,detectPhone,fieldFromLabel,splitLine,guessPlatform});
+window.DatabaseAnalyzerEngine=Object.freeze({parseText,parseRows:rowsToRecords,jsonToRecords,detectPhone,fieldFromLabel,splitLine,guessPlatform});
 document.addEventListener("DOMContentLoaded",init);
 })();
