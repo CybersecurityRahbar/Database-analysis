@@ -119,7 +119,7 @@ def main() -> None:
     print(f"Device: {device}")
     train_samples = generate_samples(args.train_count, args.seed, "train")
     validation_samples = generate_samples(args.validation_count, args.seed + 1, "validation")
-    validation_ood = generate_samples(args.ood_validation_count, args.seed + 2, "ood")
+    validation_ood = generate_samples(args.ood_validation_count, args.seed + 2, "ood_validation")
     test_samples = generate_samples(args.test_count, args.seed + 3, "test")
     ood_samples = generate_samples(args.ood_count, args.seed + 4, "ood")
 
