@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>محلل البيانات v6</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;margin:0;background:#0f172a;color:#e2e8f0;min-height:100vh;font-size:14px}
+header{background:linear-gradient(135deg,#1e293b,#0f172a);padding:12px 14px;border-bottom:1px solid #334155;position:sticky;top:0;z-index:100}
+h1{margin:0;font-size:16px}.sub{font-size:11px;color:#94a3b8;margin-top:3px}
+main{padding:12px;max-width:1200px;margin:0 auto}
+.dz{display:block;border:2px dashed #475569;border-radius:12px;padding:24px 14px;text-align:center;background:#1e293b;cursor:pointer;margin-bottom:12px;transition:all .2s}
+.dz:active{border-color:#3b82f6;background:#1e3a8a}
+.dz .ico{font-size:36px;margin-bottom:6px}
+.dz .hint{font-size:11px;color:#94a3b8;margin-top:6px}
+input[type=file]{display:none}
+.btn{padding:10px 14px;background:#3b82f6;color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;min-height:40px}
+.btn:hover{filter:brightness(1.1)}
+.btn.sec{background:#334155}.btn.danger{background:#dc2626}
+.status{padding:9px 11px;border-radius:8px;margin-bottom:6px;font-size:12px}
+.status.ok{background:#065f46;color:#d1fae5}.status.err{background:#7f1d1d;color:#fee2e2}.status.inf{background:#1e3a8a;color:#dbeafe}
+.file-block{background:#1e293b;border:1px solid #334155;border-radius:10px;padding:12px;margin-bottom:12px}
+.file-block h3{margin:0 0 8px;font-size:13px;color:#93c5fd;word-break:break-all}
+.pills{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px}
+.pill{background:#0f172a;padding:3px 8px;border-radius:5px;font-size:10px;border:1px solid #334155}
+.pill b{color:#60a5fa}
+.preview-tbl{overflow-x:auto;border:1px solid #334155;border-radius:6px;max-height:280px;overflow-y:auto;margin-bottom:8px;-webkit-overflow-scrolling:touch}
+.preview-tbl table{border-collapse:collapse;width:100%;font-size:10px;font-family:ui-monospace,Menlo,monospace}
+.preview-tbl th{background:#0f172a;padding:6px 8px;text-align:right;color:#94a3b8;position:sticky;top:0;white-space:nowrap;font-size:10px;z-index:1}
+.preview-tbl td{padding:5px 8px;border-bottom:1px solid #1e293b;white-space:nowrap;max-width:180px;overflow:hidden;text-overflow:ellipsis}
+.t-email{color:#c4b5fd;background:#3b0764}.t-url{color:#67e8f9;background:#164e63}.t-password{color:#fca5a5;background:#7f1d1d}
+.t-phone{color:#f9a8d4;background:#831843}.t-uid{color:#fcd34d;background:#78350f}.t-number{color:#86efac;background:#14532d}
+.t-date{color:#fdba74;background:#7c2d12}.t-username{color:#93c5fd;background:#1e3a8a}.t-ip{color:#a5b4fc;background:#3730a3}
+.t-text{color:#cbd5e1;background:#334155}.t-name{color:#fde68a;background:#713f12}.t-empty{color:#64748b}
+.raw{background:#0b1220;padding:8px;border-radius:6px;font-family:ui-monospace,Menlo,monospace;font-size:10px;color:#94a3b8;max-height:120px;overflow:auto;white-space:pre-wrap;word-break:break-all;margin-bottom:8px}
+.stats-bar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.stat{flex:1 1 60px;background:#1e293b;padding:8px;border-radius:8px;text-align:center;border:1px solid #334155}
+.stat b{display:block;font-size:16px;color:#60a5fa;font-weight:700}
+.stat small{font-size:9px;color:#94a3b8}
+.toolbar{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <h1>🔍 محلل البيانات الذكي v6</h1>
+  <p class="sub">تحليل ذكي · بناء قاعدة HTML مستقرة · يعمل بدون إنترنت</p>
+</header>
+<main>
+  <!-- استخدام Label يضمن فتح الملفات في كل الهواتف -->
+  <label class="dz" id="dz" for="fi">
+    <div class="ico">📂</div>
+    <div><strong>اضغط لاختيار الملفات</strong></div>
+    <div class="hint">TXT · CSV · XLSX · HTML · JSON (يدعم عدة ملفات)</div>
+  </label>
+  <input type="file" id="fi" multiple accept=".txt,.csv,.xlsx,.xls,.html,.htm,.json" style="display:none">
+
+  <div class="stats-bar hidden" id="statsBar"></div>
+  <div class="toolbar hidden" id="toolbar">
+    <button class="btn" id="genBtn">📦 إنشاء قاعدة HTML</button>
+    <button class="btn sec" id="csvBtn">⬇️ CSV</button>
+    <button class="btn sec" id="jsonBtn">⬇️ JSON</button>
+    <button class="btn danger" id="resetBtn">🗑️ مسح</button>
+  </div>
+  <div id="status"></div>
+  <div id="files"></div>
+</main>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+'use strict';
+
+var RE = {
+  email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
+  url: /^(https?:\/\/|www\.)\S+$/i,
+  ip: /^\d{1,3}(\.\d{1,3}){3}$/,
+  date: /^(\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4})$/,
+  uuid: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+  number: /^-?\d+(\.\d+)?$/,
+  phone: /^\+?[\d\s\-()]{8,}$/,
+  username: /^[a-zA-Z0-9_.\-]{3,30}$/,
+  pureDigits: /^\d+$/
+};
+
+var state = { records: [], nextId: 1, files: [] };
+
+function esc(s){
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+  });
+}
+function download(content, filename, mime){
+  var blob = new Blob([content], { type: mime });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url; a.download = filename; a.click();
+  setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
+}
+
+// استخدام FileReader بدلاً من arrayBuffer لضمان التوافق مع كل المتصفحات
+function readText(file){
+  return new Promise(function(resolve, reject){
+    var reader = new FileReader();
+    reader.onload = function(e){
+      var t = e.target.result;
+      if (t.charCodeAt(0) === 0xFEFF) t = t.slice(1);
+      resolve(t);
+    };
+    reader.onerror = reject;
+    reader.readAsText(file, 'UTF-8');
+  });
+}
+function readBinary(file){
+  return new Promise(function(resolve, reject){
+    var reader = new FileReader();
+    reader.onload = function(e){ resolve(e.target.result); };
+    reader.onerror = reject;
+    reader.readAsArrayBuffer(file);
+  });
+}
+
+function detectValueType(v){
+  v = String(v == null ? '' : v).trim();
+  if (!v) return 'empty';
+  if (RE.email.test(v)) return 'email';
+  if (RE.url.test(v)) return 'url';
+  if (RE.ip.test(v)) return 'ip';
+  if (RE.uuid.test(v)) return 'uuid';
+  if (RE.date.test(v)) return 'date';
+  if (RE.phone.test(v) && v.replace(/\D/g,'').length >= 8) return 'phone';
+  if (RE.pureDigits.test(v)){
+    if (v.length >= 5 && v.length <= 20) return 'uid';
+    if (v.length <= 4) return 'number';
+    return 'uid';
+  }
+  if (RE.number.test(v)) return 'number';
+  if (v.length >= 6 && v.length <= 200 && /\S/.test(v) && !/\s/.test(v)
+      && /[a-zA-Z]/.test(v) && /[\d!@#$%^&*()_+\-={}\[\]|\\:;'",.<>\/?~`]/.test(v)){
+    return 'password';
+  }
+  if (/^[A-Za-z][A-Za-z\s.'-]{2,50}$/.test(v) && /\s/.test(v)) return 'name';
+  if (/[\u0600-\u06FF]/.test(v)) return 'name';
+  if (RE.username.test(v)) return 'username';
+  return 'text';
+}
+
+function typeToField(t){
+  return ({ email:'email', url:'url', password:'password', phone:'phone',
+    uid:'uid', ip:'ip', date:'birthday', name:'name', username:'username' })[t] || null;
+}
+
+function detectDelimiter(lines){
+  var sample = lines.filter(function(l){ return l.trim(); }).slice(0, 200);
+  if (!sample.length) return null;
+  var candidates = [' : ', ' | ', ' - ', '\t', ';', ',', '|', ':'];
+  var best = null;
+  candidates.forEach(function(d){
+    var counts = sample.map(function(l){ return l.split(d).length; });
+    var freq = {}, maxFreq = 0, mode = 0;
+    counts.forEach(function(c){ freq[c] = (freq[c]||0)+1; if (freq[c] > maxFreq){ maxFreq = freq[c]; mode = c; } });
+    if (mode < 2) return;
+    var consistency = maxFreq / sample.length;
+    if (consistency < 0.5) return;
+    var score = consistency * Math.log2(mode + 1);
+    if (!best || score > best.score) best = { delim: d, cols: mode, consistency: consistency, score: score };
+  });
+  return best;
+}
+
+function parseTxt(text, delim, expectedCols){
+  var rows = [];
+  text.split(/\r?\n/).forEach(function(line){
+    if (!line.trim()) return;
+    if (!delim){ rows.push([line.trim()]); return; }
+    if (expectedCols === 2 && (delim === ' : ' || delim === ':' || delim === ' - ')){
+      var idx = line.indexOf(delim);
+      if (idx < 0){ rows.push([line.trim()]); return; }
+      rows.push([line.slice(0, idx).trim(), line.slice(idx + delim.length).trim()]);
+    } else {
+      rows.push(line.split(delim).map(function(x){ return x.trim(); }));
+    }
+  });
+  return rows;
+}
+function parseCSV(text){
+  var rows = [], row = [], f = '', q = false;
+  for (var i = 0; i < text.length; i++){
+    var c = text[i];
+    if (q){
+      if (c === '"'){ if (text[i+1] === '"'){ f += '"'; i++; } else q = false; }
+      else f += c;
+    } else {
+      if (c === '"') q = true;
+      else if (c === ','){ row.push(f); f = ''; }
+      else if (c === '\n'){ row.push(f); rows.push(row); row = []; f = ''; }
+      else if (c !== '\r') f += c;
+    }
+  }
+  if (f || row.length){ row.push(f); rows.push(row); }
+  return rows;
+}
+function parseHTMLTables(text){
+  var doc = new DOMParser().parseFromString(text, 'text/html');
+  var tables = [];
+  doc.querySelectorAll('table').forEach(function(t){
+    var rows = [];
+    t.querySelectorAll('tr').forEach(function(tr){
+      var cells = [];
+      tr.querySelectorAll('th, td').forEach(function(td){ cells.push(td.textContent.trim()); });
+      if (cells.length) rows.push(cells);
+    });
+    if (rows.length) tables.push(rows);
+  });
+  return tables;
+}
+function loadXLSX(){
+  return new Promise(function(resolve, reject){
+    if (typeof XLSX !== 'undefined') { resolve(); return; }
+    var script = document.createElement('script');
+    script.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+    script.onload = resolve;
+    script.onerror = function(){ reject(new Error('فشل تحميل مكتبة Excel. تأكد من اتصالك بالإنترنت.')); };
+    document.head.appendChild(script);
+  });
+}
+function jsonToRows(data){
+  if (Array.isArray(data)){
+    if (!data.length) return [];
+    if (typeof data[0] === 'object' && data[0] !== null){
+      var keys = [];
+      data.forEach(function(o){ Object.keys(o || {}).forEach(function(k){ if (keys.indexOf(k) === -1) keys.push(k); }); });
+      var rows = [keys];
+      data.forEach(function(o){
+        rows.push(keys.map(function(k){
+          var v = o && o[k];
+          return typeof v === 'object' && v !== null ? JSON.stringify(v) : (v == null ? '' : v);
+        }));
+      });
+      return rows;
+    }
+    return data.map(function(v){ return [v]; });
+  }
+  if (typeof data === 'object'){
+    return [['key', 'value']].concat(Object.keys(data).map(function(k){
+      var v = data[k];
+      return [k, typeof v === 'object' && v !== null ? JSON.stringify(v) : v];
+    }));
+  }
+  return [[String(data)]];
+}
+
+function ingestRows(rawRows, sourceLabel){
+  if (!rawRows || !rawRows.length) return { added: 0, preview: [] };
+  var maxCols = 0;
+  rawRows.forEach(function(r){ if (r.length > maxCols) maxCols = r.length; });
+  if (!maxCols) return { added: 0, preview: [] };
+
+  var headerRow = null;
+  if (rawRows.length >= 2){
+    var firstRow = rawRows[0];
+    var headerLike = 0;
+    firstRow.forEach(function(cell){
+      var s = String(cell || '').trim().toLowerCase();
+      if (!s) return;
+      if (/^(email|e-mail|mail|pass|password|pwd|user|username|login|url|link|name|id|uid|phone|mobile|birth|dob|date|ip|address|address_?ip|ip_?address|بريد|كلمة|اسم|رابط|هاتف|جوال|ميلاد|معرف|ايدي)$/.test(s)) headerLike++;
+    });
+    if (headerLike >= Math.ceil(firstRow.length * 0.5)) headerRow = firstRow;
+  }
+  var dataRows = headerRow ? rawRows.slice(1) : rawRows;
+  var headers = [];
+  for (var c = 0; c < maxCols; c++){
+    var h = headerRow ? String(headerRow[c] || '').trim() : '';
+    headers.push(h || ('عمود ' + (c + 1)));
+  }
+
+  var colTypes = [];
+  for (var ci = 0; ci < maxCols; ci++){
+    var vals = dataRows.map(function(r){ return r[ci] || ''; }).filter(function(v){ return String(v).trim(); });
+    var typeCounts = {};
+    vals.forEach(function(v){
+      var t = detectValueType(v);
+      typeCounts[t] = (typeCounts[t] || 0) + 1;
+    });
+    var bestType = 'text', bestCount = 0;
+    Object.keys(typeCounts).forEach(function(t){
+      if (typeCounts[t] > bestCount){ bestCount = typeCounts[t]; bestType = t; }
+    });
+    colTypes.push({ type: bestType, count: bestCount, total: vals.length });
+  }
+
+  var added = 0, preview = [];
+  dataRows.forEach(function(row, rowIdx){
+    var rec = { id: state.nextId++, source: sourceLabel, _row: rowIdx + 1, extras: {} };
+    var hasAny = false;
+    var cellTypes = [];
+    for (var c = 0; c < maxCols; c++){
+      var raw = String(row[c] == null ? '' : row[c]).trim();
+      if (!raw){ cellTypes.push('empty'); continue; }
+      hasAny = true;
+      var type = detectValueType(raw);
+      cellTypes.push(type);
+      var field = typeToField(type);
+      if (field && !rec[field]){
+        rec[field] = raw;
+      } else {
+        var key = headers[c];
+        var n = 1, base = key;
+        while (rec.extras[key] !== undefined){ n++; key = base + '_' + n; }
+        rec.extras[key] = raw;
+      }
+    }
+    if (hasAny){
+      state.records.push(rec);
+      added++;
+      if (preview.length < 20) preview.push({ row: row.slice(), types: cellTypes });
+    }
+  });
+
+  return { added: added, preview: preview, headers: headers, colTypes: colTypes };
+}
+
+function processFile(file){
+  var ext = file.name.toLowerCase().slice(file.name.lastIndexOf('.'));
+  showStatus('⏳ ' + esc(file.name) + ' — جاري التحليل', 'inf');
+
+  return Promise.resolve().then(function(){
+    if (ext === '.xlsx' || ext === '.xls'){
+      return loadXLSX().then(function(){ return readBinary(file); }).then(function(buf){
+        var wb = XLSX.read(buf, { type: 'array' });
+        var total = 0;
+        wb.SheetNames.forEach(function(name){
+          var rows = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: '', raw: false });
+          var label = file.name + (wb.SheetNames.length > 1 ? ' [' + name + ']' : '');
+          var r = ingestRows(rows, label);
+          total += r.added;
+          renderFileBlock(label, r, rows, null);
+        });
+        showStatus('✅ ' + esc(file.name) + ' — ' + total + ' سجل', 'ok');
+        state.files.push(file.name);
+      });
+    } else if (ext === '.csv'){
+      return readText(file).then(function(txt){
+        var rows = parseCSV(txt);
+        var r = ingestRows(rows, file.name);
+        renderFileBlock(file.name, r, rows, null);
+        showStatus('✅ ' + esc(file.name) + ' — ' + r.added + ' سجل', 'ok');
+        state.files.push(file.name);
+      });
+    } else if (ext === '.html' || ext === '.htm'){
+      return readText(file).then(function(txt){
+        var tables = parseHTMLTables(txt);
+        if (tables.length){
+          var total = 0;
+          tables.forEach(function(t, i){
+            var label = file.name + (tables.length > 1 ? ' [جدول ' + (i+1) + ']' : '');
+            var r = ingestRows(t, label);
+            total += r.added;
+            renderFileBlock(label, r, t, null);
+          });
+          showStatus('✅ ' + esc(file.name) + ' — ' + total + ' سجل', 'ok');
+        } else {
+          var plain = txt.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<[^>]+>/g, '\n');
+          var lines = plain.split('\n').map(function(s){ return s.trim(); }).filter(Boolean);
+          var r = ingestRows(lines.map(function(l){ return [l]; }), file.name);
+          renderFileBlock(file.name + ' [نص]', r, lines.map(function(l){ return [l]; }), null);
+          showStatus('⚠️ ' + esc(file.name) + ' — نص فقط (' + r.added + ' سجل)', 'inf');
+        }
+        state.files.push(file.name);
+      });
+    } else if (ext === '.json'){
+      return readText(file).then(function(txt){
+        var data = JSON.parse(txt);
+        var rows = jsonToRows(data);
+        var r = ingestRows(rows, file.name);
+        renderFileBlock(file.name, r, rows, null);
+        showStatus('✅ ' + esc(file.name) + ' — ' + r.added + ' سجل', 'ok');
+        state.files.push(file.name);
+      });
+    } else {
+      return readText(file).then(function(txt){
+        var lines = txt.split(/\r?\n/);
+        var det = detectDelimiter(lines);
+        var rows;
+        if (det){
+          rows = parseTxt(txt, det.delim, det.cols);
+        } else {
+          rows = lines.map(function(l){ return [l.trim()]; }).filter(function(r){ return r[0]; });
+        }
+        var r = ingestRows(rows, file.name);
+        renderFileBlock(file.name, r, rows, det);
+        var delimLabel = det ? '"' + det.delim.replace('\t', 'Tab') + '"' : 'لا يوجد';
+        showStatus('✅ ' + esc(file.name) + ' — ' + r.added + ' سجل (محدد: ' + esc(delimLabel) + ')', 'ok');
+        state.files.push(file.name);
+      });
+    }
+  }).catch(function(err){
+    showStatus('❌ ' + esc(file.name) + ': ' + esc(err.message || err), 'err');
+  }).then(function(){ renderStats(); });
+}
+
+function renderFileBlock(title, result, rawRows, det){
+  var div = document.createElement('div');
+  div.className = 'file-block';
+  var html = '<h3>📄 ' + esc(title) + '</h3>';
+
+  if (result.headers && result.headers.length){
+    html += '<div class="pills">';
+    html += '<span class="pill"><b>الأعمدة:</b> ' + result.headers.length + '</span>';
+    html += '<span class="pill"><b>السجلات:</b> ' + result.added + '</span>';
+    if (det) html += '<span class="pill"><b>المحدد:</b> ' + esc(det.delim.replace('\t','Tab')) + '</span>';
+    html += '</div><div class="pills">';
+    result.headers.forEach(function(h, i){
+      var ct = result.colTypes[i];
+      var pct = ct.total ? Math.round(ct.count / ct.total * 100) : 0;
+      html += '<span class="pill"><b>' + esc(h) + '</b>: ' + ct.type + ' ' + pct + '%</span>';
+    });
+    html += '</div>';
+  }
+
+  if (result.preview && result.preview.length){
+    html += '<div class="preview-tbl"><table><thead><tr><th>#</th>';
+    var maxC = 0;
+    result.preview.forEach(function(p){ if (p.row.length > maxC) maxC = p.row.length; });
+    for (var c = 0; c < maxC; c++) html += '<th>ع ' + (c+1) + '</th>';
+    html += '</tr></thead><tbody>';
+    result.preview.forEach(function(p, i){
+      html += '<tr><td>' + (i+1) + '</td>';
+      for (var c = 0; c < maxC; c++){
+        var v = p.row[c] != null ? String(p.row[c]) : '';
+        var t = p.types[c] || 'empty';
+        var masked = (t === 'password' && v) ? '••••••' : v;
+        var display = masked.length > 28 ? masked.slice(0, 28) + '…' : masked;
+        html += '<td class="t-' + t + '" title="' + esc(v) + '">' + esc(display) + '</td>';
+      }
+      html += '</tr>';
+    });
+    html += '</tbody></table></div>';
+  }
+
+  if (rawRows && rawRows.length){
+    html += '<details><summary style="cursor:pointer;font-size:11px;color:#94a3b8;padding:4px 0">عرض الخام</summary><div class="raw">';
+    rawRows.slice(0, 10).forEach(function(r){ html += esc(r.join('  |  ')) + '\n'; });
+    html += '</div></details>';
+  }
+
+  div.innerHTML = html;
+  document.getElementById('files').appendChild(div);
+}
+
+function renderStats(){
+  var bar = document.getElementById('statsBar'), tb = document.getElementById('toolbar');
+  if (!state.records.length){ bar.classList.add('hidden'); tb.classList.add('hidden'); return; }
+  bar.classList.remove('hidden'); tb.classList.remove('hidden');
+
+  var counts = { email:0, password:0, url:0, uid:0, phone:0 };
+  state.records.forEach(function(r){
+    if (r.email) counts.email++; if (r.password) counts.password++;
+    if (r.url) counts.url++; if (r.uid) counts.uid++; if (r.phone) counts.phone++;
+  });
+  bar.innerHTML =
+    '<div class="stat"><b>' + state.records.length + '</b><small>إجمالي</small></div>' +
+    '<div class="stat"><b>' + state.files.length + '</b><small>ملفات</small></div>' +
+    '<div class="stat"><b>' + counts.email + '</b><small>بريد</small></div>' +
+    '<div class="stat"><b>' + counts.password + '</b><small>كلمة مرور</small></div>' +
+    '<div class="stat"><b>' + counts.url + '</b><small>روابط</small></div>' +
+    '<div class="stat"><b>' + counts.uid + '</b><small>معرفات</small></div>' +
+    '<div class="stat"><b>' + counts.phone + '</b><small>هواتف</small></div>';
+}
+
+function showStatus(msg, type){
+  var div = document.createElement('div');
+  div.className = 'status ' + (type || 'inf');
+  div.innerHTML = msg;
+  document.getElementById('status').appendChild(div);
+  if (type === 'ok' || type === 'inf') setTimeout(function(){ if (div.parentNode) div.parentNode.removeChild(div); }, 5000);
+}
+
+// ==========================================
+// بناء ملف القاعدة النهائي (الطريقة الآمنة 100%)
+// ==========================================
+function generateDatabase(){
+  if (!state.records.length){ alert('لا توجد سجلات'); return; }
+  
+  var seen = {}, deduped = [], dupes = 0;
+  state.records.forEach(function(r){
+    var key = (r.email || '').toLowerCase() + '|' + (r.username || '').toLowerCase() + '|' + (r.password || '');
+    if (key === '||'){ deduped.push(r); return; }
+    if (seen[key]){ dupes++; return; }
+    seen[key] = 1;
+    deduped.push(r);
+  });
+
+  var jsonStr = JSON.stringify({ records: deduped, dupes: dupes });
+  // تأمين النص ضد إغلاق السكربت أو أخطاء HTML
+  var safeJson = jsonStr.replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026');
+
+  var html = buildFinalHTML(safeJson);
+  var fname = 'database_' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.html';
+  download(html, fname, 'text/html;charset=utf-8');
+  showStatus('✅ تم إنشاء القاعدة: ' + deduped.length + ' سجل فريد' + (dupes ? ' (' + dupes + ' مكرر محذوف)' : ''), 'ok');
+}
+
+function buildFinalHTML(jsonStr) {
+  var parts = [];
+  parts.push('<!DOCTYPE html>');
+  parts.push('<html lang="ar" dir="rtl"><head>');
+  parts.push('<meta charset="UTF-8">');
+  parts.push('<meta name="viewport" content="width=device-width,initial-scale=1">');
+  parts.push('<title>قاعدة بياناتي</title>');
+  parts.push('<style>');
+  parts.push('*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}');
+  parts.push('body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;margin:0;background:#0f172a;color:#e2e8f0;min-height:100vh;font-size:13px}');
+  parts.push('header{background:linear-gradient(135deg,#1e293b,#0f172a);padding:12px 14px;border-bottom:1px solid #334155;position:sticky;top:0;z-index:100}');
+  parts.push('h1{margin:0;font-size:16px}.st{font-size:11px;color:#94a3b8;margin-top:3px}');
+  parts.push('main{padding:10px;max-width:1400px;margin:0 auto}');
+  parts.push('.tb{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}');
+  parts.push('.tb input,.tb select{flex:1 1 160px;padding:9px 11px;background:#1e293b;border:1px solid #334155;border-radius:8px;color:#e2e8f0;font-size:13px;min-height:40px}');
+  parts.push('.tb input:focus,.tb select:focus{outline:none;border-color:#3b82f6}');
+  parts.push('.btns{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;align-items:center}');
+  parts.push('.btn{padding:8px 12px;background:#3b82f6;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:12px;min-height:36px;font-weight:600}');
+  parts.push('.btn.s{background:#334155}.btn:hover{filter:brightness(1.1)}');
+  parts.push('#cnt{font-size:12px;color:#94a3b8;margin-right:auto}');
+  parts.push('.tw{overflow-x:auto;border:1px solid #334155;border-radius:8px;-webkit-overflow-scrolling:touch}');
+  parts.push('table{border-collapse:collapse;width:100%;font-size:12px}');
+  parts.push('th{background:#0f172a;padding:9px 8px;text-align:right;color:#94a3b8;border-bottom:1px solid #334155;position:sticky;top:0;white-space:nowrap;font-size:11px;z-index:2}');
+  parts.push('td{padding:8px;border-bottom:1px solid #1e293b;vertical-align:middle;word-break:break-all}');
+  parts.push('tr:hover{background:#1e293b}');
+  parts.push('.id{font-family:ui-monospace,monospace;max-width:220px}');
+  parts.push('.pw{font-family:ui-monospace,monospace;color:#fca5a5}');
+  parts.push('.ur a{color:#93c5fd;text-decoration:none}');
+  parts.push('.sr{font-size:10px;color:#64748b;max-width:130px;overflow:hidden;text-overflow:ellipsis}');
+  parts.push('.ac{display:flex;gap:3px}');
+  parts.push('.ac button{background:transparent;border:1px solid #334155;color:#e2e8f0;padding:5px 7px;border-radius:5px;cursor:pointer;font-size:13px;line-height:1;min-width:32px;min-height:32px}');
+  parts.push('.ac button:hover{background:#334155}');
+  parts.push('.ac button.cp{background:#059669;border-color:#059669;color:#fff}');
+  parts.push('.pg{display:flex;justify-content:center;gap:4px;margin:12px 0;flex-wrap:wrap}');
+  parts.push('.pg button{padding:6px 10px;background:#1e293b;border:1px solid #334155;color:#e2e8f0;border-radius:5px;cursor:pointer;min-width:34px}');
+  parts.push('.pg button.a{background:#3b82f6;border-color:#3b82f6}');
+  parts.push('.pg button:disabled{opacity:.4;cursor:not-allowed}');
+  parts.push('.xb{display:inline-block;background:#1e40af;color:#dbeafe;padding:2px 6px;border-radius:4px;font-size:10px;cursor:pointer}');
+  parts.push('.md{display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:999;padding:20px;overflow-y:auto;align-items:center;justify-content:center}');
+  parts.push('.md.o{display:flex}');
+  parts.push('.mdc{background:#1e293b;padding:16px;border-radius:12px;max-width:500px;width:100%;border:1px solid #334155;max-height:85vh;overflow-y:auto}');
+  parts.push('.mdc h3{margin:0 0 10px;font-size:14px}');
+  parts.push('.ts{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#059669;color:#fff;padding:10px 16px;border-radius:8px;font-size:13px;z-index:1000;opacity:0;transition:opacity .3s;pointer-events:none}');
+  parts.push('.ts.s{opacity:1}');
+  parts.push('.err{background:#7f1d1d;color:#fee2e2;padding:12px;border-radius:8px;margin:12px;font-family:monospace;font-size:12px;white-space:pre-wrap;word-break:break-all}');
+  parts.push('</style></head><body>');
+  parts.push('<header><h1>🗄️ قاعدة بياناتي</h1><div class="st" id="st"></div></header>');
+  parts.push('<main>');
+  parts.push('<div class="tb">');
+  parts.push('<input type="search" id="q" placeholder="🔍 بحث في كل شيء...">');
+  parts.push('<select id="sf"><option value="">كل المصادر</option></select>');
+  parts.push('<select id="tf"><option value="">الكل</option><option value="email">بريد</option><option value="password">كلمة مرور</option><option value="url">رابط</option><option value="uid">معرف</option><option value="phone">هاتف</option></select>');
+  parts.push('</div>');
+  parts.push('<div class="btns">');
+  parts.push('<button class="btn" id="bCsv">⬇️ CSV</button>');
+  parts.push('<button class="btn s" id="bJson">⬇️ JSON</button>');
+  parts.push('<button class="btn s" id="bCopyAll">📋 نسخ الكل</button>');
+  parts.push('<span id="cnt"></span>');
+  parts.push('</div>');
+  parts.push('<div class="tw"><table id="tbl"></table></div>');
+  parts.push('<div class="pg" id="pg"></div>');
+  parts.push('</main>');
+  parts.push('<div class="md" id="md"><div class="mdc" id="mdc"></div></div>');
+  parts.push('<div class="ts" id="ts"></div>');
+  
+  // حقن البيانات كـ JSON آمن
+  parts.push('<script id="data-inject" type="application/json">');
+  parts.push(jsonStr);
+  parts.push('<\/script>');
+
+  parts.push('<script>');
+  parts.push('document.addEventListener("DOMContentLoaded", function(){');
+  parts.push('try {');
+  parts.push('  var jsonText = document.getElementById("data-inject").textContent;');
+  parts.push('  var data = JSON.parse(jsonText);');
+  parts.push('  var records = data.records || [];');
+  parts.push('  var dupes = data.dupes || 0;');
+  
+  parts.push('  function e(s) {');
+  parts.push('    return String(s == null ? "" : s).replace(/[&<>"\']/g, function(c) {');
+  parts.push('      return {"&":"&amp;","<":"&lt;",">":"&gt;","\\"":"&quot;","\'":"&#39;"}[c];');
+  parts.push('    });');
+  parts.push('  }');
+
+  parts.push('  var srcs = [];');
+  parts.push('  records.forEach(function(r) { if(r.source && srcs.indexOf(r.source) === -1) srcs.push(r.source); });');
+  parts.push('  var sf = document.getElementById("sf");');
+  parts.push('  srcs.forEach(function(s) {');
+  parts.push('    var o = document.createElement("option"); o.value = s; o.textContent = s; sf.appendChild(o);');
+  parts.push('  });');
+
+  parts.push('  document.getElementById("st").textContent = records.length + " سجل • " + srcs.length + " مصدر" + (dupes ? " • " + dupes + " مكرر محذوف" : "");');
+
+  parts.push('  var filtered = records.slice(), page = 1, PS = 50;');
+
+  parts.push('  function apply() {');
+  parts.push('    var q = document.getElementById("q").value.trim().toLowerCase();');
+  parts.push('    var sfv = document.getElementById("sf").value;');
+  parts.push('    var tf = document.getElementById("tf").value;');
+  parts.push('    filtered = records.filter(function(r) {');
+  parts.push('      if(sfv && r.source !== sfv) return false;');
+  parts.push('      if(tf && !r[tf]) return false;');
+  parts.push('      if(q) {');
+  parts.push('        var h = [r.email, r.username, r.password, r.url, r.birthday, r.uid, r.phone, r.ip, r.name, JSON.stringify(r.extras||{})].join(" ").toLowerCase();');
+  parts.push('        if(h.indexOf(q) === -1) return false;');
+  parts.push('      }');
+  parts.push('      return true;');
+  parts.push('    });');
+  parts.push('    page = 1;');
+  parts.push('    render();');
+  parts.push('  }');
+
+  parts.push('  function render() {');
+  parts.push('    var s = (page - 1) * PS, e2 = s + PS, l = filtered.slice(s, e2);');
+  parts.push('    var h = "<thead><tr><th>#</th><th>المصدر</th><th>معرّف</th><th>كلمة المرور</th><th>الرابط</th><th>هاتف</th><th>ميلاد</th><th>UID</th><th>إضافي</th><th>نسخ</th></tr></thead><tbody>";');
+  parts.push('    if(!l.length) {');
+  parts.push('      h += "<tr><td colspan=\'10\' style=\'text-align:center;padding:20px;color:#94a3b8\'>لا توجد نتائج مطابقة</td></tr>";');
+  parts.push('    }');
+  parts.push('    l.forEach(function(r, i) {');
+  parts.push('      var idx = s + i;');
+  parts.push('      var mainId = r.email || r.username || r.name || "";');
+  parts.push('      var ex = Object.keys(r.extras||{}).length;');
+  parts.push('      h += "<tr>";');
+  parts.push('      h += "<td>" + (idx+1) + "</td>";');
+  parts.push('      h += "<td class=\'sr\'>" + e(r.source) + "</td>";');
+  parts.push('      h += "<td class=\'id\'>" + e(mainId) + "</td>";');
+  parts.push('      h += "<td class=\'pw\'>" + (r.password ? "••••••••" : "") + "</td>";');
+  parts.push('      h += "<td class=\'ur\'>" + (r.url ? "<a href=\'" + e(r.url) + "\' target=\'_blank\' rel=\'noopener\'>" + e(r.url.length>28 ? r.url.slice(0,28)+"…" : r.url) + "</a>" : "") + "</td>";');
+  parts.push('      h += "<td>" + e(r.phone||"") + "</td>";');
+  parts.push('      h += "<td>" + e(r.birthday||"") + "</td>";');
+  parts.push('      h += "<td>" + e(r.uid||"") + "</td>";');
+  parts.push('      h += "<td>" + (ex ? "<span class=\'xb\' data-x=\'" + idx + "\'>" + ex + "</span>" : "") + "</td>";');
+  parts.push('      h += "<td><div class=\'ac\'>";');
+  parts.push('      if(mainId) h += "<button data-cp=\'" + e(mainId) + "\' title=\'نسخ المعرّف\'>📋</button>";');
+  parts.push('      if(r.password) h += "<button data-cp=\'" + e(r.password) + "\' title=\'نسخ كلمة المرور\'>🔑</button>";');
+  parts.push('      h += "<button data-cr=\'" + idx + "\' title=\'نسخ السطر\'>📦</button>";');
+  parts.push('      h += "</div></td></tr>";');
+  parts.push('    });');
+  parts.push('    h += "</tbody>";');
+  parts.push('    document.getElementById("tbl").innerHTML = h;');
+
+  parts.push('    var tp = Math.ceil(filtered.length / PS) || 1;');
+  parts.push('    var ph = "<button " + (page===1?"disabled":"") + " data-p=\'" + (page-1) + "\'>«</button>";');
+  parts.push('    for(var p = Math.max(1, page-2); p <= Math.min(tp, page+2); p++) {');
+  parts.push('      ph += "<button " + (p===page?"class=\'a\'":"") + " data-p=\'" + p + "\'>" + p + "</button>";');
+  parts.push('    }');
+  parts.push('    ph += "<button " + (page>=tp?"disabled":"") + " data-p=\'" + (page+1) + "\'>»</button>";');
+  parts.push('    document.getElementById("pg").innerHTML = ph;');
+  parts.push('    document.getElementById("cnt").textContent = "النتائج: " + filtered.length + " / " + records.length;');
+  parts.push('  }');
+
+  parts.push('  function toast(m) {');
+  parts.push('    var t = document.getElementById("ts"); t.textContent = m; t.classList.add("s");');
+  parts.push('    setTimeout(function() { t.classList.remove("s"); }, 1400);');
+  parts.push('  }');
+
+  parts.push('  function copy(t, b) {');
+  parts.push('    function d() { if(b) { b.classList.add("cp"); setTimeout(function(){ b.classList.remove("cp"); }, 900); } toast("✓ تم النسخ"); }');
+  parts.push('    if(navigator.clipboard && navigator.clipboard.writeText) {');
+  parts.push('      navigator.clipboard.writeText(t).then(d).catch(function(){ fb(t); d(); });');
+  parts.push('    } else { fb(t); d(); }');
+  parts.push('  }');
+
+  parts.push('  function fb(t) {');
+  parts.push('    var ta = document.createElement("textarea"); ta.value = t; ta.style.position = "fixed"; ta.style.opacity = "0";');
+  parts.push('    document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); } catch(e){} document.body.removeChild(ta);');
+  parts.push('  }');
+
+  parts.push('  document.getElementById("tbl").addEventListener("click", function(ev) {');
+  parts.push('    var cb = ev.target.closest("button[data-cp]");');
+  parts.push('    if(cb) { copy(cb.getAttribute("data-cp"), cb); return; }');
+  parts.push('    var rb = ev.target.closest("button[data-cr]");');
+  parts.push('    if(rb) { var i = parseInt(rb.getAttribute("data-cr")); var r = filtered[i]; if(r) copy(((r.email||r.username||r.name||"") + " : " + (r.password||"")).trim(), rb); return; }');
+  parts.push('    var xb = ev.target.closest(".xb");');
+  parts.push('    if(xb) {');
+  parts.push('      var j = parseInt(xb.getAttribute("data-x")); var rr = filtered[j];');
+  parts.push('      if(rr) {');
+  parts.push('        var html = "<h3>حقول إضافية</h3>";');
+  parts.push('        Object.keys(rr.extras||{}).forEach(function(k) {');
+  parts.push('          html += "<div style=\'display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #334155;gap:8px\'><strong>" + e(k) + "</strong><span>" + e(rr.extras[k]) + "</span></div>";');
+  parts.push('        });');
+  parts.push('        html += "<button class=\'btn\' data-cm style=\'margin-top:10px\'>إغلاق</button>";');
+  parts.push('        document.getElementById("mdc").innerHTML = html; document.getElementById("md").classList.add("o");');
+  parts.push('      }');
+  parts.push('    }');
+  parts.push('  });');
+
+  parts.push('  document.getElementById("md").addEventListener("click", function(ev) {');
+  parts.push('    if(ev.target === this || ev.target.hasAttribute("data-cm")) this.classList.remove("o");');
+  parts.push('  });');
+
+  parts.push('  document.getElementById("pg").addEventListener("click", function(ev) {');
+  parts.push('    var b = ev.target.closest("button[data-p]");');
+  parts.push('    if(!b || b.disabled) return;');
+  parts.push('    page = parseInt(b.getAttribute("data-p")); render(); window.scrollTo({ top: 0, behavior: "smooth" });');
+  parts.push('  });');
+
+  parts.push('  document.getElementById("q").addEventListener("input", apply);');
+  parts.push('  document.getElementById("sf").addEventListener("change", apply);');
+  parts.push('  document.getElementById("tf").addEventListener("change", apply);');
+
+  parts.push('  document.getElementById("bCsv").onclick = function() {');
+  parts.push('    var cols = ["source","email","username","password","url","birthday","uid","phone","ip","name","extras"];');
+  parts.push('    var csv = cols.join(",") + "\\n";');
+  parts.push('    filtered.forEach(function(r) {');
+  parts.push('      csv += cols.map(function(c) {');
+  parts.push('        var v = c === "extras" ? JSON.stringify(r.extras||{}) : (r[c]||"");');
+  parts.push('        v = String(v);');
+  parts.push('        if(/[",\\n]/.test(v)) v = "\\"" + v.replace(/"/g, "\\"\\"") + "\\"";');
+  parts.push('        return v;');
+  parts.push('      }).join(",") + "\\n";');
+  parts.push('    });');
+  parts.push('    dl("\\uFEFF" + csv, "export.csv", "text/csv;charset=utf-8");');
+  parts.push('  };');
+  
+  parts.push('  document.getElementById("bJson").onclick = function() { dl(JSON.stringify(filtered, null, 2), "export.json", "application/json"); };');
+  
+  parts.push('  document.getElementById("bCopyAll").onclick = function() {');
+  parts.push('    var t = filtered.map(function(r) { return ((r.email||r.username||r.name||"") + " : " + (r.password||"")).trim(); }).filter(Boolean).join("\\n");');
+  parts.push('    copy(t, null);');
+  parts.push('  };');
+  
+  parts.push('  function dl(c, n, m) {');
+  parts.push('    var b = new Blob([c], { type: m }); var u = URL.createObjectURL(b);');
+  parts.push('    var a = document.createElement("a"); a.href = u; a.download = n; a.click();');
+  parts.push('    setTimeout(function() { URL.revokeObjectURL(u); }, 500);');
+  parts.push('  }');
+
+  parts.push('  apply();');
+  parts.push('} catch(err) {');
+  parts.push('  document.body.innerHTML = "<div class=\'err\'><h2>⚠️ خطأ في تحميل البيانات</h2><p>" + err.message + "</p></div>";');
+  parts.push('}');
+  parts.push('});');
+  parts.push('<\/script>');
+  parts.push('</body></html>');
+  return parts.join('\n');
+}
+
+// ==========================================
+// ربط الأزرار (باستخدام Label، لا يحتاج onclick)
+// ==========================================
+var fi = document.getElementById('fi');
+fi.onchange = function(e){ 
+  if(e.target.files.length) {
+    handleFiles(e.target.files); 
+    fi.value = ''; 
+  }
+};
+
+function handleFiles(files){
+  var arr = Array.prototype.slice.call(files);
+  var p = Promise.resolve();
+  arr.forEach(function(f){ p = p.then(function(){ return processFile(f); }); });
+  return p;
+}
+
+document.getElementById('genBtn').onclick = generateDatabase;
+document.getElementById('csvBtn').onclick = function(){
+  var cols = ['source','email','username','password','url','birthday','uid','phone','ip','name','extras'];
+  var csv = cols.join(',') + '\n';
+  state.records.forEach(function(r){
+    csv += cols.map(function(c){
+      var v = c === 'extras' ? JSON.stringify(r.extras || {}) : (r[c] || '');
+      v = String(v); if (/[",\n]/.test(v)) v = '"' + v.replace(/"/g, '""') + '"';
+      return v;
+    }).join(',') + '\n';
+  });
+  download('\uFEFF' + csv, 'unified.csv', 'text/csv;charset=utf-8');
+};
+document.getElementById('jsonBtn').onclick = function(){ download(JSON.stringify(state.records, null, 2), 'unified.json', 'application/json'); };
+document.getElementById('resetBtn').onclick = function(){
+  if (!confirm('مسح كل شيء؟')) return;
+  state = { records: [], nextId: 1, files: [] };
+  document.getElementById('status').innerHTML = '';
+  document.getElementById('files').innerHTML = '';
+  renderStats();
+};
+
+});
+</script>
+</body>
+</html>
