@@ -87,13 +87,20 @@ function loadPhoneEngine(){
 }
 function fieldFromLabel(label){const k=norm(label);for(const [field,list] of Object.entries(aliases)){if(list.some(x=>norm(x)===k))return field;}return null;}
 function phoneFallback(value,region,international){
- const n=ascii(value).replace(/\D/g,"");if(n.length<8||n.length>15)return null;
+ const n=ascii(value).replace(/\\D/g,"");if(n.length<8||n.length>15)return null;
  const codes=[["967","YE"],["966","SA"],["971","AE"],["973","BH"],["974","QA"],["968","OM"],["965","KW"],["964","IQ"],["962","JO"],["970","PS"],["961","LB"],["963","SY"],["20","EG"],["212","MA"],["213","DZ"],["216","TN"],["218","LY"],["44","GB"],["49","DE"],["33","FR"],["34","ES"],["39","IT"],["7","RU"],["1","US"],["91","IN"],["92","PK"],["90","TR"],["62","ID"],["63","PH"],["234","NG"],["27","ZA"],["55","BR"],["61","AU"],["81","JP"],["82","KR"],["86","CN"],["852","HK"],["880","BD"],["94","LK"],["98","IR"]];
- if(international){const hit=codes.find(([code])=>n.startsWith(code)&&n.length-code.length>=7);return hit?{value:"+"+n,country:hit[1],confidence:.70,reason:"بادئة دولية مع طول مناسب؛ يلزم تحقق أدق"}:null;}
- const lengths={YE:9,SA:9,AE:9,EG:10,IQ:10,JO:9,KW:8,QA:8,OM:8,BH:8,US:10,GB:10,IN:10,PK:10,TR:10,RU:10};
- if(region&&lengths[region]===n.length)return{value:n,country:region,confidence:.55,reason:"طول محلي محتمل دون تحقق كامل"};
- const bareCode=codes.find(([code])=>n.startsWith(code)&&n.length-code.length>=(code.length===1?9:7)&&n.length<=15);
- if(bareCode)return{value:"+"+n,country:bareCode[1],confidence:.63,reason:"رمز دولة محتمل دون علامة +؛ أُدرج للمراجعة وليس تأكيدًا نهائيًا"};
+ const nationalLengths={YE:[9],SA:[9],AE:[9],BH:[8],QA:[8],OM:[8],KW:[8],IQ:[10],JO:[9],PS:[9],LB:[8],SY:[9],EG:[10],MA:[9],DZ:[9],TN:[8],LY:[9],GB:[10],DE:[10],FR:[9],ES:[9],IT:[10],RU:[10],US:[10],IN:[10],PK:[10],TR:[10],ID:[10],PH:[10],NG:[10],ZA:[9],BR:[10,11],AU:[9],JP:[10],KR:[9,10],CN:[11],HK:[8],BD:[10],LK:[9],IR:[10]};
+ if(international){
+  const hit=codes.find(([code])=>n.startsWith(code));
+  if(!hit)return null;
+  const national=n.length-hit[0].length,expected=nationalLengths[hit[1]];
+  if(expected&&!expected.includes(national))return null;
+  return{value:"+"+n,country:hit[1],confidence:expected?.includes(national)?.76:.60,reason:"بادئة دولية وطول وطني متوافقان مبدئيًا؛ يلزم تحقق نهائي"};
+ }
+ const localLengths={YE:9,SA:9,AE:9,EG:10,IQ:10,JO:9,KW:8,QA:8,OM:8,BH:8,US:10,GB:10,IN:10,PK:10,TR:10,RU:10};
+ if(region&&localLengths[region]===n.length)return{value:n,country:region,confidence:.55,reason:"طول محلي محتمل دون تحقق كامل"};
+ const bareCode=codes.find(([code,country])=>n.startsWith(code)&&nationalLengths[country]?.includes(n.length-code.length));
+ if(bareCode)return{value:"+"+n,country:bareCode[1],confidence:.63,reason:"رمز دولة محتمل دون علامة + وطول وطني مطابق مبدئيًا؛ يلزم مراجعة"};
  return null;
 }
 function detectPhone(raw,region,forced=false){
