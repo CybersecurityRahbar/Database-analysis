@@ -34,8 +34,8 @@ The expanded generator includes:
 - website URLs, subdomains, domains, homepage links, profile links, admin panels and admin paths;
 - usernames/passwords alongside website/admin URLs;
 - server hostnames, reserved example IP addresses, service ports and roles such as admin, root, operator, and moderator;
-- numeric-only passwords, numeric platform IDs, numeric phone-shaped values, ports and document/department references to make shape-only guesses fail;
-- multi-field records, JSON-like, INI-like, pipe, tab, key/value and multiline layouts;
+- numeric-only passwords, numeric platform IDs, numeric phone-shaped values, ports, document/department references and explicitly unresolved numeric values to make shape-only guesses fail;
+- multi-field records, JSON-like, INI-like, pipe, tab, key/value and multiline layouts; the unknown/unresolved category also appears in crowded numeric-collision records;
 - different neighboring fields, mixed languages, separators, orderings and harmless noise;
 - multiple email candidates and long/mixed records.
 
@@ -59,7 +59,7 @@ The known-alias test and unseen-alias test answer different questions. Strong re
 3. Choose Run workflow on main.
 4. Download the database-analysis-small-model-lab artifact after the job succeeds.
 
-The workflow runs five unit tests, generates 24,000 training examples, 3,400 known validation examples, 1,700 OOD calibration examples, 5,100 known-layout hard-test examples and 5,100 final OOD examples. It trains for 12 epochs, exports ONNX, compares ONNX Runtime output with PyTorch, checks the 20 MiB file limit and uploads all metrics and synthetic datasets.
+The workflow runs 14 unit tests, generates 30,600 training examples (1,800 per class), 3,400 known validation examples, 1,700 OOD calibration examples, 5,100 known-layout hard-test examples and 5,100 final OOD examples. It trains for 12 epochs, exports ONNX, compares ONNX Runtime output with PyTorch, checks the 20 MiB file limit and uploads all metrics and synthetic datasets.
 
 ## Run locally (optional)
 
