@@ -6,13 +6,16 @@
 <meta name="theme-color" content="#090f1e">
 <title>محلل قواعد البيانات | Data Intelligence</title>
 <link rel="stylesheet" href="styles.css">
+<link rel="icon" type="image/svg+xml" href="assets/database-analysis-icon.svg">
+<script src="vendor/ort.min.js" defer></script>
+<script src="semantic-engine.js" defer></script>
 <script src="app.js" defer></script>
 </head>
 <body>
 <div class="app-shell">
   <aside class="sidebar">
     <div class="brand">
-      <div class="brand-mark">D<span>·</span></div>
+      <div class="brand-mark"><img src="assets/database-analysis-icon.svg" alt="Database Analysis"></div>
       <div><strong>DATA INTELLIGENCE</strong><small>محلل البيانات الذكي</small></div>
     </div>
     <div class="workspace-label">مساحة العمل</div>
@@ -27,8 +30,9 @@
     <div class="side-spacer"></div>
     <div class="sidebar-foot">
       <div class="engine-badge loading" id="phoneStatus">تحميل محرك التحقق…</div>
+      <div class="engine-badge loading" id="mlStatus">المصنف الدلالي سيعمل محليًا عند الاستيراد</div>
       <small>لا يتم إرسال محتوى الملفات إلى خادم خارجي.</small>
-      <small class="version">BUILD 0.3 · PREVIEW</small>
+      <small class="version">BUILD 0.4 · ON-DEVICE ML</small>
     </div>
   </aside>
 
