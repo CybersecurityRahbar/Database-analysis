@@ -1,0 +1,6 @@
+{
+  "appId": "com.cybersecurityrahbar.databaseanalysis",
+  "appName": "Database Analysis",
+  "webDir": "www",
+  "bundledWebRuntime": false
+}
