@@ -104,8 +104,15 @@ function detectPhone(raw,region,forced=false){
  const lib=state.phoneEngine;
  if(lib&&lib.parsePhoneNumberFromString){
   try{
-   let p=international?lib.parsePhoneNumberFromString(candidate):(/^\d{8,15}$/.test(candidate)?lib.parsePhoneNumberFromString("+"+candidate):null);
-   if(!p&&region)p=lib.parsePhoneNumberFromString(original,region);
+   let p=null;
+   if(international)p=lib.parsePhoneNumberFromString(candidate);
+   else if(region){
+    p=lib.parsePhoneNumberFromString(original,region);
+    if(!p||!p.isValid()){
+     const internationalCandidate=/^\d{8,15}$/.test(candidate)?lib.parsePhoneNumberFromString("+"+candidate):null;
+     if(internationalCandidate&&internationalCandidate.isValid())p=internationalCandidate;
+    }
+   }else if(/^\d{8,15}$/.test(candidate))p=lib.parsePhoneNumberFromString("+"+candidate);
    if(p&&p.isValid())return{value:p.number,country:p.country||"غير محدد",confidence:(international||forced)?.99:.88,reason:"رقم صالح وفق بيانات خطة الترقيم الدولية"};
    if(p&&p.isPossible()&&(international||forced||region))return{value:p.number,country:p.country||"غير محدد",confidence:.70,reason:"طول الرقم ممكن لكن التحقق الدقيق لم يكتمل"};
   }catch(_){}
