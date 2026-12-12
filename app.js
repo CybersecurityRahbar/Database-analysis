@@ -216,7 +216,7 @@ function parseChunk(items,file,start,region,columnHints=null){
     continue;
    }
    assign(r,p.field,p.value,p.field==="phone"?.98:.99,p.label);
-   if(p.field==="url"&&!r.platform)r.platform=guessPlatform(p.value);
+   if((p.field==="url"||p.field==="profile_url")&&!r.platform)r.platform=guessPlatform(p.value);
   }else addExtra(r,p.label,p.value);
  }
  for(const item of free){
@@ -329,7 +329,7 @@ function rowsToRecords(rows,file,region){
    const field=fieldFromLabel(label);
    if(field){
     assign(rec,field,value,field==="phone"?.96:.99,label);
-    if(field==="url"&&!rec.platform)rec.platform=guessPlatform(value);
+    if((field==="url"||field==="profile_url")&&!rec.platform)rec.platform=guessPlatform(value);
    }else addExtra(rec,label,value);
   });
   return finalizeRecord(rec);
