@@ -47,8 +47,20 @@ class SyntheticCandidateTests(unittest.TestCase):
         samples = generate_samples(900, 31415, "test")
         composites = [item for item in samples if item["case"] == "website-admin-server-composite"]
         self.assertTrue(composites)
-        self.assertTrue(any("Website" in item["text"] for item in composites))
-        self.assertTrue(any("Admin" in item["text"] for item in composites))
+        website_aliases = {
+            alias
+            for table in (TRAIN_ALIASES, OOD_ALIASES)
+            for aliases in table["website_url"].values()
+            for alias in aliases
+        }
+        admin_aliases = {
+            alias
+            for table in (TRAIN_ALIASES, OOD_ALIASES)
+            for aliases in table["admin_url"].values()
+            for alias in aliases
+        }
+        self.assertTrue(any(alias in item["text"] for item in composites for alias in website_aliases))
+        self.assertTrue(any(alias in item["text"] for item in composites for alias in admin_aliases))
         for item in composites:
             self.assertEqual(item["text"].count(TARGET_OPEN), 1)
             self.assertEqual(item["text"].count(TARGET_CLOSE), 1)
