@@ -35,6 +35,8 @@ function phoneFallback(value,region,international){
  const n=ascii(value).replace(/\D/g,"");if(n.length<8||n.length>15)return null;
  const codes=[["967","YE"],["966","SA"],["971","AE"],["973","BH"],["974","QA"],["968","OM"],["965","KW"],["964","IQ"],["962","JO"],["970","PS"],["961","LB"],["963","SY"],["20","EG"],["212","MA"],["213","DZ"],["216","TN"],["218","LY"],["44","GB"],["49","DE"],["33","FR"],["34","ES"],["39","IT"],["7","RU"],["1","US"],["91","IN"],["92","PK"],["90","TR"],["62","ID"],["63","PH"],["234","NG"],["27","ZA"],["55","BR"],["61","AU"],["81","JP"],["82","KR"],["86","CN"],["852","HK"],["880","BD"],["94","LK"],["98","IR"]];
  if(international){const hit=codes.find(([code])=>n.startsWith(code)&&n.length-code.length>=7);return hit?{value:"+"+n,country:hit[1],confidence:.70,reason:"بادئة دولية مع طول مناسب؛ يلزم تحقق أدق"}:null;}
+ const bareCode=codes.find(([code])=>n.startsWith(code)&&n.length-code.length>=7&&n.length<=15);
+ if(bareCode)return{value:"+"+n,country:bareCode[1],confidence:.63,reason:"رمز دولة محتمل دون علامة +؛ أُدرج للمراجعة وليس تأكيدًا نهائيًا"};
  const lengths={YE:9,SA:9,AE:9,EG:10,IQ:10,JO:9,KW:8,QA:8,OM:8,BH:8,US:10,GB:10,IN:10,PK:10,TR:10,RU:10};
  return region&&lengths[region]===n.length?{value:n,country:region,confidence:.55,reason:"طول محلي محتمل دون تحقق كامل"}:null;
 }
@@ -114,7 +116,7 @@ function assign(r,field,value,confidence,sourceLabel=""){
 function parseChunk(items,file,start,region){
  const raw=items.map(x=>x.text).join("\n"),r=newRecord(raw,file,start),free=[];
  let labelled=false;
- for(const item of items){const p=labeledLine(item.text);if(!p){free.push(item);continue;}labelled=true;if(p.field){assign(r,p.field,p.value,p.field==="phone"?.98:.99,p.label);if(p.field==="url"&&!r.platform)r.platform=guessPlatform(p.value);}else addExtra(r,p.label,p.value);}
+ for(const item of items){const p=labeledLine(item.text);if(!p){free.push(item);continue;}labelled=true;if(p.field){const pair=p.value.split(" : ");const loginLabel=["login","username","user","اسم المستخدم","اليوزر"].includes(norm(p.label));if(p.field==="username"&&loginLabel&&pair.length===2&&pair[0]&&pair[1]){assign(r,"username",pair[0],.92,"username");assign(r,"password",pair[1],.78,"password");continue;}assign(r,p.field,p.value,p.field==="phone"?.98:.99,p.label);if(p.field==="url"&&!r.platform)r.platform=guessPlatform(p.value);}else addExtra(r,p.label,p.value);}
  for(const item of free){
   const cells=splitLine(item.text);
   if(cells.length===2&&!labelled&&!/^https?:\/\//i.test(cells[0])){
@@ -225,5 +227,6 @@ function init(){
  $("recordModal").addEventListener("click",e=>{if(e.target===$("recordModal"))$("recordModal").classList.remove("open");});
  loadPhoneEngine();
 }
+window.DatabaseAnalyzerEngine=Object.freeze({parseText,detectPhone,fieldFromLabel,splitLine});
 document.addEventListener("DOMContentLoaded",init);
 })();
