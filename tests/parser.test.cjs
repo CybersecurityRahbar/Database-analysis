@@ -1,0 +1,100 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+
+const source = fs.readFileSync(new URL("../app.js", `file://${__filename}`), "utf8");
+const fakeWindow = {};
+const fakeDocument = {
+  addEventListener() {},
+  getElementById(id) {
+    if (id === "defaultCountry") return { value: "YE" };
+    return { value: "" };
+  }
+};
+vm.runInNewContext(source, { window: fakeWindow, document: fakeDocument, console, setTimeout, clearTimeout });
+const engine = fakeWindow.DatabaseAnalyzerEngine;
+
+test("extracts a labelled multi-line account without losing the numeric platform ID", () => {
+  const [record] = engine.parseText([
+    "Username: phantom_77",
+    "Password: Demo@12345",
+    "Phone: +967 771 234 567",
+    "Platform: Telegram",
+    "ID: 928371"
+  ].join("\n"), "labelled.txt", "YE");
+
+  assert.equal(record.username, "phantom_77");
+  assert.equal(record.password, "Demo@12345");
+  assert.equal(record.phone, "+967771234567");
+  assert.equal(record.phone_country, "YE");
+  assert.equal(record.platform, "Telegram");
+  assert.equal(record.platform_id, "928371");
+});
+
+test("splits a mixed pipe-delimited row and infers platform from its profile URL", () => {
+  const [record] = engine.parseText(
+    "سارة أحمد | sara_90 | 8472910 | +966 55 123 4567 | https://instagram.com/sara_90",
+    "mixed.txt",
+    "YE"
+  );
+
+  assert.equal(record.display_name, "سارة أحمد");
+  assert.equal(record.username, "sara_90");
+  assert.equal(record.platform_id, "8472910");
+  assert.equal(record.phone, "+966551234567");
+  assert.equal(record.platform, "Instagram");
+});
+
+test("does not classify a short numeric ID as a phone number", () => {
+  const [record] = engine.parseText("ID: 928371", "id.txt", "YE");
+  assert.equal(record.platform_id, "928371");
+  assert.equal(record.phone, "");
+});
+
+test("parses login and password pairs", () => {
+  const [labelled] = engine.parseText("Login: ghost_user : TestPass88", "login.txt", "YE");
+  const [plain] = engine.parseText("ghost_88:Pass1234", "pair.txt", "YE");
+
+  assert.equal(labelled.username, "ghost_user");
+  assert.equal(labelled.password, "TestPass88");
+  assert.equal(plain.username, "ghost_88");
+  assert.equal(plain.password, "Pass1234");
+});
+
+test("uses the selected region for local phone numbers", () => {
+  const match = engine.detectPhone("771234567", "YE");
+  assert.equal(match.country, "YE");
+  assert.equal(match.value, "771234567");
+  assert.ok(match.confidence < 0.7, "local length-only matches must remain low confidence");
+});
+
+test("maps named CSV columns to semantic fields instead of relying on cell positions", () => {
+  const rows = [
+    ["Name", "Username", "Phone", "ID", "Profile URL", "Password"],
+    ["Sara Ahmed", "sara_90", "+966 55 123 4567", "8472910", "https://instagram.com/sara_90", "ExamplePass7"]
+  ];
+  const [record] = engine.parseRows(rows, "accounts.csv", "YE");
+
+  assert.equal(record.display_name, "Sara Ahmed");
+  assert.equal(record.username, "sara_90");
+  assert.equal(record.phone, "+966551234567");
+  assert.equal(record.platform_id, "8472910");
+  assert.equal(record.profile_url, "https://instagram.com/sara_90");
+  assert.equal(record.password, "ExamplePass7");
+  assert.equal(record.source_line, 2);
+});
+
+test("converts Arabic-Indic digits before phone recognition", () => {
+  const match = engine.detectPhone("+٩٦٧ ٧٧١ ٢٣٤ ٥٦٧", "YE");
+  assert.equal(match.country, "YE");
+  assert.equal(match.value, "+967771234567");
+});
+
+test("preserves unmatched columns as extra fields", () => {
+  const [record] = engine.parseRows([
+    ["Username", "Customer Note"],
+    ["sample_user", "source note retained"]
+  ], "extra.csv", "YE");
+  assert.deepEqual(Array.from(record.extra_fields["Customer Note"]), ["source note retained"]);
+});
