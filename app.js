@@ -4,6 +4,61 @@
 const PHONE_LIB_URL="https://cdn.jsdelivr.net/npm/libphonenumber-js@1.13.18/bundle/libphonenumber-max.js";
 const $=id=>document.getElementById(id);
 const state={records:[],files:[],nextId:1,phoneEngine:null,phoneStatus:"loading"};
+let workspaceDbPromise=null;
+function openWorkspaceDb(){
+ if(!("indexedDB" in window))return Promise.reject(new Error("IndexedDB غير مدعوم في هذا المتصفح."));
+ if(workspaceDbPromise)return workspaceDbPromise;
+ workspaceDbPromise=new Promise((resolve,reject)=>{
+  const request=indexedDB.open("DatabaseAnalysisWorkspace",1);
+  request.onupgradeneeded=()=>{const db=request.result;if(!db.objectStoreNames.contains("workspace"))db.createObjectStore("workspace");};
+  request.onsuccess=()=>resolve(request.result);
+  request.onerror=()=>reject(request.error||new Error("تعذر فتح التخزين المحلي."));
+ });
+ return workspaceDbPromise;
+}
+async function saveWorkspace(){
+ try{
+  const db=await openWorkspaceDb();
+  await new Promise((resolve,reject)=>{
+   const tx=db.transaction("workspace","readwrite");
+   tx.objectStore("workspace").put({records:state.records,files:state.files,nextId:state.nextId,updatedAt:new Date().toISOString()},"current");
+   tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error("تعذر حفظ مساحة العمل."));
+  });
+ }catch(error){console.warn("Workspace autosave unavailable:",error);}
+}
+async function restoreWorkspace(){
+ try{
+  const db=await openWorkspaceDb();
+  const saved=await new Promise((resolve,reject)=>{
+   const tx=db.transaction("workspace","readonly"),request=tx.objectStore("workspace").get("current");
+   request.onsuccess=()=>resolve(request.result||null);request.onerror=()=>reject(request.error);
+  });
+  if(saved&&Array.isArray(saved.records)){
+   state.records=saved.records;state.files=Array.isArray(saved.files)?saved.files:[];
+   state.nextId=Math.max(Number(saved.nextId)||1,state.records.length+1);
+   return state.records.length;
+  }
+ }catch(error){console.warn("Workspace restore unavailable:",error);}
+ return 0;
+}
+function exactDuplicateGroups(){
+ const groups=new Map();
+ state.records.forEach(record=>{
+  const raw=norm(record.raw_text).replace(/\\s+/g," ").trim();
+  if(!raw)return;
+  const key=raw;
+  if(!groups.has(key))groups.set(key,[]);
+  groups.get(key).push(record);
+ });
+ return [...groups.entries()].filter(([,items])=>items.length>1).map(([,items])=>items);
+}
+function showDuplicateReport(){
+ const groups=exactDuplicateGroups(),count=groups.reduce((sum,items)=>sum+items.length-1,0);
+ const body=groups.length?groups.map((items,index)=>'<article class="duplicate-group"><div class="review-top"><strong>مجموعة '+(index+1)+'</strong><span class="confidence medium">'+items.length+' نسخ متطابقة</span></div>'+items.map(item=>'<p class="duplicate-item">سجل #'+item.id+' · '+esc(item.source_file)+' · سطر '+item.source_line+'</p>').join("")+'<pre>'+esc(items[0].raw_text)+'</pre></article>').join(""):'<div class="empty-state"><span>✓</span><h3>لا توجد تكرارات حرفية</h3><p>لم يجد الفحص سجلات لها النص الأصلي نفسه بعد التطبيع البسيط.</p></div>';
+ $("recordModalBody").innerHTML='<div class="modal-head"><div><span class="eyebrow">DUPLICATE SCAN</span><h2>نتيجة فحص التكرارات</h2></div><button class="icon-btn" id="closeRecord">×</button></div><p class="field-hint">تم العثور على '+groups.length+' مجموعات، و'+count+' سجل إضافي مطابق. لم تُحذف أو تُدمج أي بيانات تلقائيًا.</p>'+body;
+ $("recordModal").classList.add("open");$("closeRecord").addEventListener("click",()=>$("recordModal").classList.remove("open"));
+}
+
 const regions=[["","غير محدد"],["YE","اليمن (+967)"],["SA","السعودية (+966)"],["AE","الإمارات (+971)"],["EG","مصر (+20)"],["IQ","العراق (+964)"],["JO","الأردن (+962)"],["KW","الكويت (+965)"],["QA","قطر (+974)"],["OM","عُمان (+968)"],["BH","البحرين (+973)"],["US","الولايات المتحدة (+1)"],["GB","بريطانيا (+44)"],["IN","الهند (+91)"],["PK","باكستان (+92)"],["TR","تركيا (+90)"],["RU","روسيا (+7)"],["DE","ألمانيا (+49)"],["FR","فرنسا (+33)"],["BR","البرازيل (+55)"],["ID","إندونيسيا (+62)"],["PH","الفلبين (+63)"],["NG","نيجيريا (+234)"]];
 const aliases={
 display_name:["display name","full name","fullname","name","الاسم","الاسم الكامل","اسم العرض","الاسم الظاهر"],
