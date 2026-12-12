@@ -154,6 +154,7 @@ function classify(raw,region,index,total){
  if(/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(v))return{type:"platform_id",confidence:.88};
  const ph=detectPhone(v,region);if(ph&&ph.confidence>=.84)return{type:"phone",confidence:ph.confidence,phone:ph};
  if(/^@[A-Za-z0-9_.]{2,40}$/.test(v))return{type:"username",confidence:.96};
+ if(/^\d{5,6}$/.test(v))return{type:"platform_id",confidence:.66};
  if(/^\+?\d[\d\s().-]{6,}$/.test(v))return ph?{type:"phone",confidence:ph.confidence,phone:ph}:{type:"platform_id",confidence:.58};
  if(/^[A-Z][a-z]{2,25}$/.test(v)&&index===0&&total>1)return{type:"display_name",confidence:.68};
  if(/^[A-Za-z0-9._-]{3,40}$/.test(v)&&/[A-Za-z]/.test(v)){
