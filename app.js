@@ -291,6 +291,7 @@ function inferTextColumnHints(lines,region){
 }
 function parseText(text,file,region){
  const lines=ascii(text).replace(/^\uFEFF/,"").replace(/\r\n?/g,"\n").split("\n"),records=[];
+ const columnHints=inferTextColumnHints(lines,region);
  let chunk=[],start=1;
  const flush=()=>{if(chunk.length){const r=parseChunk(chunk,file,start,region);if(r)records.push(r);chunk=[];}};
  lines.forEach((line,i)=>{
