@@ -233,7 +233,7 @@ function csvExport(){
 }
 async function importFiles(files){
  const arr=[...files];if(!arr.length)return;$("progressWrap").classList.remove("hidden");let ok=0,total=0;
- for(let i=0;i<arr.length;i++){const f=arr[i];$("progressLabel").textContent="تحليل "+f.name;$("progressBar").style.width=Math.round(i/arr.length*100)+"%";try{const result=await readOne(f);result.records.forEach(r=>state.records.push(r));state.nextId=Math.max(state.nextId,...state.records.map(r=>r.id+1));state.files.push(f.name);ok++;total+=result.count;}catch(e){status("تعذر تحليل "+f.name+": "+e.message,"error");}updateStats();await new Promise(resolve=>setTimeout(resolve,0));}
+ for(let i=0;i<arr.length;i++){const f=arr[i];$("progressLabel").textContent="تحليل "+f.name;$("progressBar").style.width=Math.round(i/arr.length*100)+"%";try{const result=await readOne(f);result.records.forEach(r=>state.records.push(r));state.files.push(f.name);ok++;total+=result.count;}catch(e){status("تعذر تحليل "+f.name+": "+e.message,"error");}updateStats();await new Promise(resolve=>setTimeout(resolve,0));}
  $("progressBar").style.width="100%";$("progressLabel").textContent="اكتمل التحليل";status("تم تحليل "+ok+" من "+arr.length+" ملف واستخراج "+total+" سجل. راجع النتائج ذات الثقة المنخفضة.","success");setTimeout(()=>$("progressWrap").classList.add("hidden"),1600);if(state.records.length)view("database");
 }
 function sampleData(){
