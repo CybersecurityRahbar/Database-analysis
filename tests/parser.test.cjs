@@ -133,8 +133,8 @@ test("learns repeated delimiter column roles across unlabelled TXT rows", () => 
   const records = engine.parseText(text, "repeated-pattern.txt", "YE");
 
   assert.equal(records.length, 3);
-  assert.deepEqual(records.map(record => record.platform_id), ["928371", "839201", "948271"]);
-  assert.deepEqual(records.map(record => record.phone), ["771234567", "772345678", "773456789"]);
+  assert.deepEqual(Array.from(records, record => record.platform_id), ["928371", "839201", "948271"]);
+  assert.deepEqual(Array.from(records, record => record.phone), ["771234567", "772345678", "773456789"]);
   assert.equal(records[0].display_name, "Ahmed");
 });
 
