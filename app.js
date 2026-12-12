@@ -44,7 +44,7 @@ async function restoreWorkspace(){
 function exactDuplicateGroups(){
  const groups=new Map();
  state.records.forEach(record=>{
-  const raw=norm(record.raw_text).replace(/\\s+/g," ").trim();
+  const raw=norm(record.raw_text).replace(/\s+/g," ").trim();
   if(!raw)return;
   const key=raw;
   if(!groups.has(key))groups.set(key,[]);
@@ -87,7 +87,7 @@ function loadPhoneEngine(){
 }
 function fieldFromLabel(label){const k=norm(label);for(const [field,list] of Object.entries(aliases)){if(list.some(x=>norm(x)===k))return field;}return null;}
 function phoneFallback(value,region,international){
- const n=ascii(value).replace(/\\D/g,"");if(n.length<8||n.length>15)return null;
+ const n=ascii(value).replace(/\D/g,"");if(n.length<8||n.length>15)return null;
  const codes=[["967","YE"],["966","SA"],["971","AE"],["973","BH"],["974","QA"],["968","OM"],["965","KW"],["964","IQ"],["962","JO"],["970","PS"],["961","LB"],["963","SY"],["20","EG"],["212","MA"],["213","DZ"],["216","TN"],["218","LY"],["44","GB"],["49","DE"],["33","FR"],["34","ES"],["39","IT"],["7","RU"],["1","US"],["91","IN"],["92","PK"],["90","TR"],["62","ID"],["63","PH"],["234","NG"],["27","ZA"],["55","BR"],["61","AU"],["81","JP"],["82","KR"],["86","CN"],["852","HK"],["880","BD"],["94","LK"],["98","IR"]];
  const nationalLengths={YE:[9],SA:[9],AE:[9],BH:[8],QA:[8],OM:[8],KW:[8],IQ:[10],JO:[9],PS:[9],LB:[8],SY:[9],EG:[10],MA:[9],DZ:[9],TN:[8],LY:[9],GB:[10],DE:[10],FR:[9],ES:[9],IT:[10],RU:[10],US:[10],IN:[10],PK:[10],TR:[10],ID:[10],PH:[10],NG:[10],ZA:[9],BR:[10,11],AU:[9],JP:[10],KR:[9,10],CN:[11],HK:[8],BD:[10],LK:[9],IR:[10]};
  if(international){
@@ -230,14 +230,14 @@ function parseChunk(items,file,start,region,columnHints=null){
   cells.forEach((cell,i)=>{
    let m=classify(cell,region,i,cells.length);
    const hint=columnHints&&columnHints[i];
-   if(hint==="phone"&&/^\\+?[0-9٠-٩۰-۹][0-9٠-٩۰-۹\\s().-]{6,}$/.test(cell)){
+   if(hint==="phone"&&/^\+?[0-9٠-٩۰-۹][0-9٠-٩۰-۹\s().-]{6,}$/.test(cell)){
     const phone=detectPhone(cell,region);
     if(phone)m={type:"phone",confidence:Math.min(.78,Math.max(.62,phone.confidence)),phone};
-   }else if(hint==="platform_id"&&/^\\d{5,20}$/.test(ascii(cell).replace(/\\s/g,""))){
+   }else if(hint==="platform_id"&&/^\d{5,20}$/.test(ascii(cell).replace(/\s/g,""))){
     m={type:"platform_id",confidence:Math.max(.64,m.confidence)};
    }else if(hint==="username"&&/^[A-Za-z0-9_.@-]{3,40}$/.test(cell)&&m.type==="extra"){
     m={type:"username",confidence:.62};
-   }else if(hint==="display_name"&&/[\\p{L}]/u.test(cell)&&m.type==="extra"){
+   }else if(hint==="display_name"&&/[\p{L}]/u.test(cell)&&m.type==="extra"){
     m={type:"display_name",confidence:.62};
    }
    if(m.type==="empty")return;
@@ -257,12 +257,12 @@ function finalizeRecord(r){
  r.review_status=r.confidence_avg>=85?"ready":"review";return r;
 }
 function detectLineDelimiter(line){
- const options=["|","\\t","; ",",",";"];
+ const options=["|","\t","; ",",",";"];
  let best=null;
  options.forEach(delimiter=>{
   const cells=splitCsvLine(line,delimiter);
   if(cells.length<2||cells.filter(Boolean).length<2)return;
-  const score=cells.length+(delimiter==="|"?3:delimiter==="\\t"?2:0);
+  const score=cells.length+(delimiter==="|"?3:delimiter==="\t"?2:0);
   if(!best||score>best.score)best={delimiter,cells,score};
  });
  return best;
@@ -382,7 +382,7 @@ async function readOne(file){
  }
  const text=await file.text();
  if(ext==="txt"){
-  const rows=text.replace(/^\\uFEFF/,"").replace(/\\r\\n?/g,"\\n").split("\\n").filter(line=>line.trim()).map(splitLine);
+  const rows=text.replace(/^\uFEFF/,"").replace(/\r\n?/g,"\n").split("\n").filter(line=>line.trim()).map(splitLine);
   records=headerRow(rows)?rowsToRecords(rows,file.name,region):parseText(text,file.name,region);
  }
  else if(ext==="csv")records=rowsToRecords(parseCsv(text),file.name,region);
