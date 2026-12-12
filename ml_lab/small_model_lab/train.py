@@ -84,7 +84,8 @@ def choose_confidence_threshold(model, known_validation, ood_validation, device)
             best_coverage = metrics["accepted_coverage"]
             best_metrics = metrics
     if best_metrics is None:
-        best_metrics = calculate_metrics(calibration, predictions, confidences, 0.99)
+        best_threshold = 0.99
+        best_metrics = calculate_metrics(calibration, predictions, confidences, best_threshold)
     return best_threshold, best_metrics
 
 
