@@ -19,89 +19,89 @@ LANGUAGE_WEIGHTS = (("en", 0.70), ("ru", 0.22), ("ar", 0.08))
 
 TRAIN_ALIASES = {
     "display_name": {
-        "en": ["Name", "Full name", "Contact name", "Display name", "First and last name"],
-        "ru": ["Имя", "Полное имя", "ФИО", "Имя владельца"],
-        "ar": ["الاسم", "الاسم الكامل", "اسم صاحب الحساب"],
+        "en": ["Name", "Full name", "Contact name", "Display name", "First and last name", "Person name", "Contact person", "Full legal name"],
+        "ru": ["Имя", "Полное имя", "ФИО", "Имя владельца", "Имя и фамилия", "Контактное лицо"],
+        "ar": ["الاسم", "الاسم الكامل", "اسم صاحب الحساب", "اسم الشخص", "اسم جهة الاتصال"],
     },
     "account_name": {
-        "en": ["Account", "Account name", "Account title", "Profile name"],
-        "ru": ["Аккаунт", "Имя аккаунта", "Название учетной записи"],
-        "ar": ["الحساب", "اسم الحساب", "عنوان الحساب"],
+        "en": ["Account", "Account name", "Account title", "Profile name", "Account label", "Workspace name", "Profile title"],
+        "ru": ["Аккаунт", "Имя аккаунта", "Название учетной записи", "Заголовок профиля"],
+        "ar": ["الحساب", "اسم الحساب", "عنوان الحساب", "اسم مساحة الحساب"],
     },
     "username": {
-        "en": ["Username", "User name", "Login", "User ID name", "Handle", "Admin username", "Administrator login", "CMS username"],
-        "ru": ["Логин", "Имя пользователя", "Имя входа", "Никнейм", "Логин администратора"],
-        "ar": ["اسم المستخدم", "اسم الدخول", "المعرف المستخدم", "اسم مستخدم المدير"],
+        "en": ["Username", "User name", "Login", "User ID name", "Handle", "Admin username", "Administrator login", "CMS username", "Account username", "User login", "Sign-in ID"],
+        "ru": ["Логин", "Имя пользователя", "Имя входа", "Никнейм", "Логин администратора", "Имя входа в аккаунт"],
+        "ar": ["اسم المستخدم", "اسم الدخول", "المعرف المستخدم", "اسم مستخدم المدير", "اسم دخول الحساب"],
     },
     "phone": {
-        "en": ["Phone", "Phone number", "Number", "Mobile", "Mobile number", "Telephone", "Tel"],
-        "ru": ["Телефон", "Номер телефона", "Мобильный телефон", "Мобильный"],
-        "ar": ["الهاتف", "رقم الهاتف", "رقم الموبايل", "الجوال"],
+        "en": ["Phone", "Phone number", "Number", "Mobile", "Mobile number", "Telephone", "Tel", "Contact phone", "Phone contact", "Cell phone number"],
+        "ru": ["Телефон", "Номер телефона", "Мобильный телефон", "Мобильный", "Контактный телефон"],
+        "ar": ["الهاتف", "رقم الهاتف", "رقم الموبايل", "الجوال", "هاتف الاتصال"],
     },
     "email": {
-        "en": ["Email", "E-mail", "Email address", "Mail", "Emails"],
-        "ru": ["Почта", "Электронная почта", "Email", "Адрес почты"],
-        "ar": ["البريد", "البريد الإلكتروني", "الإيميل", "عناوين البريد"],
+        "en": ["Email", "E-mail", "Email address", "Mail", "Emails", "Contact email", "Email contact", "Mail address"],
+        "ru": ["Почта", "Электронная почта", "Email", "Адрес почты", "Контактная почта"],
+        "ar": ["البريد", "البريد الإلكتروني", "الإيميل", "عناوين البريد", "عنوان البريد"],
     },
     "password": {
-        "en": ["Password", "Passwords", "Pass", "Passcode", "PWD", "Secret", "Admin password", "Administrator password", "CMS password"],
-        "ru": ["Пароль", "Пароли", "Код доступа", "Секрет", "Пароль администратора"],
-        "ar": ["كلمة المرور", "كلمات المرور", "كلمة السر", "رمز الدخول", "كلمة مرور المدير"],
+        "en": ["Password", "Passwords", "Pass", "Passcode", "PWD", "Secret", "Admin password", "Administrator password", "CMS password", "Login password", "Account password", "Access password", "Authentication password", "Security code", "Secret code"],
+        "ru": ["Пароль", "Пароли", "Код доступа", "Секрет", "Пароль администратора", "Пароль входа", "Код авторизации", "Защитный код"],
+        "ar": ["كلمة المرور", "كلمات المرور", "كلمة السر", "رمز الدخول", "كلمة مرور المدير", "كلمة مرور الدخول", "رمز التحقق السري"],
     },
     "platform_id": {
-        "en": ["ID", "User ID", "Account ID", "Platform ID", "UID", "Profile ID"],
-        "ru": ["ID", "Идентификатор", "ID аккаунта", "ID пользователя"],
-        "ar": ["المعرف", "معرف الحساب", "معرف المستخدم", "رقم الحساب"],
+        "en": ["ID", "User ID", "Account ID", "Platform ID", "UID", "Profile ID", "Unique ID", "External ID", "Member ID", "Record ID", "Customer ID"],
+        "ru": ["ID", "Идентификатор", "ID аккаунта", "ID пользователя", "Уникальный идентификатор", "ID участника"],
+        "ar": ["المعرف", "معرف الحساب", "معرف المستخدم", "رقم الحساب", "المعرف الفريد"],
     },
     "url": {
-        "en": ["URL", "Profile URL", "Profile link", "Account link", "Link"],
-        "ru": ["Ссылка", "Ссылка профиля", "Ссылка аккаунта"],
-        "ar": ["الرابط", "رابط الحساب", "رابط الملف الشخصي"],
+        "en": ["URL", "Profile URL", "Profile link", "Account link", "Link", "User page URL", "Public profile link", "Web link"],
+        "ru": ["Ссылка", "Ссылка профиля", "Ссылка аккаунта", "URL профиля"],
+        "ar": ["الرابط", "رابط الحساب", "رابط الملف الشخصي", "وصلة الملف الشخصي"],
     },
     "website_url": {
-        "en": ["Website", "Website URL", "Site", "Site URL", "Homepage", "Web address", "Domain", "Main URL", "Web URL"],
-        "ru": ["Сайт", "Адрес сайта", "Главная страница", "Веб-сайт", "Домен"],
-        "ar": ["الموقع", "رابط الموقع", "الموقع الإلكتروني", "الصفحة الرئيسية", "النطاق"],
+        "en": ["Website", "Website URL", "Site", "Site URL", "Homepage", "Web address", "Domain", "Main URL", "Web URL", "Primary website", "Website address", "Public site URL", "Site address"],
+        "ru": ["Сайт", "Адрес сайта", "Главная страница", "Веб-сайт", "Домен", "Адрес веб-сайта"],
+        "ar": ["الموقع", "رابط الموقع", "الموقع الإلكتروني", "الصفحة الرئيسية", "النطاق", "عنوان الموقع"],
     },
     "admin_url": {
-        "en": ["Admin URL", "Admin panel", "Admin panel URL", "Control panel", "CMS login", "Administrator page", "Admin path", "Backend URL"],
-        "ru": ["Админка", "Панель администратора", "Вход администратора", "Ссылка админки", "Путь администратора"],
-        "ar": ["لوحة الإدارة", "رابط لوحة الإدارة", "لوحة تحكم المدير", "صفحة دخول الإدارة", "مسار الإدارة"],
+        "en": ["Admin URL", "Admin panel", "Admin panel URL", "Control panel", "CMS login", "Administrator page", "Admin path", "Backend URL", "Management URL", "Admin login URL", "Dashboard URL", "Back-end path"],
+        "ru": ["Админка", "Панель администратора", "Вход администратора", "Ссылка админки", "Путь администратора", "Адрес панели администратора"],
+        "ar": ["لوحة الإدارة", "رابط لوحة الإدارة", "لوحة تحكم المدير", "صفحة دخول الإدارة", "مسار الإدارة", "رابط تسجيل دخول المدير"],
     },
     "platform": {
-        "en": ["Platform", "Network", "Service", "Social network"],
-        "ru": ["Платформа", "Сервис", "Социальная сеть"],
-        "ar": ["المنصة", "الخدمة", "الشبكة الاجتماعية"],
+        "en": ["Platform", "Network", "Service", "Social network", "Platform name", "Service name", "Application platform"],
+        "ru": ["Платформа", "Сервис", "Социальная сеть", "Название сервиса"],
+        "ar": ["المنصة", "الخدمة", "الشبكة الاجتماعية", "اسم المنصة"],
     },
     "ip_address": {
-        "en": ["IP", "IP address", "Server IP", "Host IP"],
-        "ru": ["IP", "IP-адрес", "Адрес сервера"],
-        "ar": ["IP", "عنوان IP", "عنوان الخادم"],
+        "en": ["IP", "IP address", "Server IP", "Host IP", "IPv4 address", "Host address", "Network IP"],
+        "ru": ["IP", "IP-адрес", "Адрес сервера", "IP-адрес узла"],
+        "ar": ["IP", "عنوان IP", "عنوان الخادم", "عنوان الشبكة IP"],
     },
     "port": {
-        "en": ["Port", "Port number", "Service port"],
-        "ru": ["Порт", "Номер порта"],
-        "ar": ["المنفذ", "رقم المنفذ"],
+        "en": ["Port", "Port number", "Service port", "TCP port number", "Listening service port", "Network service port", "Connection port"],
+        "ru": ["Порт", "Номер порта", "Сетевой порт сервиса"],
+        "ar": ["المنفذ", "رقم المنفذ", "منفذ الشبكة"],
     },
     "role": {
-        "en": ["Role", "Account role", "Access level", "Permission", "Account type"],
-        "ru": ["Роль", "Права доступа", "Тип учетной записи"],
-        "ar": ["الصلاحية", "الدور", "نوع الحساب", "مستوى الوصول"],
+        "en": ["Role", "Account role", "Access level", "Permission", "Account type", "User permission", "Access role", "Privilege level"],
+        "ru": ["Роль", "Права доступа", "Тип учетной записи", "Роль пользователя"],
+        "ar": ["الصلاحية", "الدور", "نوع الحساب", "مستوى الوصول", "صلاحية المستخدم"],
     },
     "server": {
-        "en": ["Server", "Host", "Hostname", "Server host"],
-        "ru": ["Сервер", "Имя хоста", "Хост"],
-        "ar": ["الخادم", "اسم المضيف", "المضيف"],
+        "en": ["Server", "Host", "Hostname", "Server host", "Server name", "Machine host", "Host name"],
+        "ru": ["Сервер", "Имя хоста", "Хост", "Имя сервера"],
+        "ar": ["الخادم", "اسم المضيف", "المضيف", "اسم الخادم"],
     },
     "other": {
-        "en": ["Department code", "Document number", "Reference", "Customer code", "Region code"],
-        "ru": ["Код отдела", "Номер документа", "Справочный код"],
-        "ar": ["رمز القسم", "رقم الوثيقة", "رقم مرجعي", "رمز المنطقة"],
+        "en": ["Department code", "Document number", "Reference", "Customer code", "Region code", "Asset tag", "Inventory number", "Registry code", "Tracking reference", "Ticket number"],
+        "ru": ["Код отдела", "Номер документа", "Справочный код", "Инвентарный номер", "Регистрационный номер"],
+        "ar": ["رمز القسم", "رقم الوثيقة", "رقم مرجعي", "رمز المنطقة", "رقم الجرد", "رمز التتبع", "رقم التذكرة"],
     },
     "unresolved": {
-        "en": ["Extra", "Metadata", "Details", "Value", "Note"],
-        "ru": ["Дополнительно", "Данные", "Примечание", "Значение"],
-        "ar": ["إضافي", "بيانات", "ملاحظات", "قيمة"],
+        "en": ["Extra", "Metadata", "Details", "Value", "Note", "Unmapped field", "Unknown field", "Unspecified value", "Miscellaneous data", "Unclassified value"],
+        "ru": ["Дополнительно", "Данные", "Примечание", "Значение", "Неизвестное поле", "Поле без категории", "Неопределенное значение"],
+        "ar": ["إضافي", "بيانات", "ملاحظات", "قيمة", "حقل مجهول", "قيمة غير محددة", "بيانات متنوعة"],
     },
 }
 
@@ -329,12 +329,11 @@ def make_value(rng: random.Random, field: str, index: int) -> str:
             "Example District",
         ])
     if field == "unresolved":
-        return rng.choice([
-            f"{rng.randint(100000, 999999)}",
-            "unlabelled sample",
-            "UNKNOWN-DEMO-17",
-            "Admin",
-        ])
+        # Unknown/miscellaneous numeric values must also appear beside real
+        # numeric fields so abstention is learned from context, not shape.
+        if rng.random() < 0.45:
+            return f"{rng.randint(100000, 999999)}"
+        return rng.choice(["unlabelled sample", "UNKNOWN-DEMO-17", "Admin"])
     raise ValueError(f"Unknown field: {field}")
 
 
@@ -411,7 +410,7 @@ def _make_admin_composite(rng: random.Random, index: int, language: str, ood_ali
     }
 
 
-NUMERIC_COLLISION_FIELDS = {"phone", "password", "platform_id", "port", "other"}
+NUMERIC_COLLISION_FIELDS = {"phone", "password", "platform_id", "port", "other", "unresolved"}
 
 
 def _make_numeric_collision_sample(
@@ -425,7 +424,7 @@ def _make_numeric_collision_sample(
     alias_mode = "validation" if split == "ood_validation" else split == "ood"
     fields = [
         "display_name", "phone", "password", "platform_id", "port",
-        "other", "ip_address", "username", "email", "email",
+        "other", "unresolved", "ip_address", "username", "email", "email",
         "website_url", "admin_url", "role",
     ]
     pairs = []
@@ -477,7 +476,7 @@ def make_sample(rng: random.Random, index: int, split: str, field: str) -> dict:
     )
 
     neighbor_count = rng.randint(2, 7) if split in {"test", "ood"} else rng.randint(1, 5)
-    other_fields = [name for name in LABELS[1:] if name != field]
+    other_fields = [name for name in LABELS if name != field]
     neighbors = []
     for neighbor_index in range(neighbor_count):
         neighbor_field = rng.choice(other_fields)
