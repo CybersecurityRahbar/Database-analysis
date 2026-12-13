@@ -264,7 +264,7 @@ function finalizeRecord(r){
  r.review_status=r.confidence_avg>=85?"ready":"review";return r;
 }
 
-const ML_CONFIDENCE_THRESHOLD=.78;
+const ML_CONFIDENCE_THRESHOLD=.55;
 function setSemanticStatus(mode,message){
  const el=$("mlStatus");if(!el)return;
  el.className="engine-badge "+(mode==="ready"?"ready":mode==="loading"?"loading":"fallback");
@@ -287,7 +287,7 @@ function clearSourceExtra(record,label,value){
 function addMlSuggestion(record,candidate,prediction){
  if(!Array.isArray(record.ml_suggestions))record.ml_suggestions=[];
  if(!record.ml_suggestions.some(item=>item.field===prediction.label&&item.value===candidate.value)){
-  record.ml_suggestions.push({field:prediction.label,value:candidate.value,confidence:Math.round(prediction.confidence*100),source_label:candidate.label||"",accepted:Boolean(prediction.accepted)});
+  record.ml_suggestions.push({field:prediction.label,value:candidate.value,confidence:Math.round(prediction.confidence*100),source_label:candidate.label||"",accepted:false});
  }
  record.review_status="review";
 }
@@ -335,11 +335,16 @@ async function enrichRecordsWithSemanticModel(records){
   }
   const predictions=await api.classifyMarkedTexts(work.map(item=>item.candidate.markedText));
   let accepted=0;
-  work.forEach((item,index)=>{if(applySemanticPrediction(item.record,item.candidate,predictions[index]))accepted++;});
-  const counts=new Map();work.forEach(item=>counts.set(item.record,(counts.get(item.record)||0)+1));
+  const counts=new Map(),promoted=new Map();
+  work.forEach((item,index)=>{
+   counts.set(item.record,(counts.get(item.record)||0)+1);
+   if(applySemanticPrediction(item.record,item.candidate,predictions[index])){
+    accepted++;promoted.set(item.record,(promoted.get(item.record)||0)+1);
+   }
+  });
   for(const [record,count] of counts){
    finalizeRecord(record);
-   record.ml_analysis={candidate_count:count,promoted_count:record.ml_suggestions?.filter(x=>x.accepted).length||0,review_count:record.ml_suggestions?.filter(x=>!x.accepted).length||0};
+   record.ml_analysis={candidate_count:count,promoted_count:promoted.get(record)||0,review_count:record.ml_suggestions?.length||0};
    if(record.ml_suggestions?.length)record.review_status="review";
   }
   setSemanticStatus("ready","المصنف الدلالي المحلي جاهز");
