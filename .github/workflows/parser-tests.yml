@@ -6,6 +6,8 @@ on:
     paths:
       - "app.js"
       - "profile-worker.js"
+      - "semantic-engine.js"
+      - "package.json"
       - "tests/**"
       - ".github/workflows/parser-tests.yml"
   pull_request:
@@ -31,4 +33,4 @@ jobs:
         with:
           node-version: 22
       - name: Run parser regression tests
-        run: node --test tests/parser.test.cjs
+        run: npm install && npm test
