@@ -2,7 +2,7 @@
 (() => {
 "use strict";
 const LABELS=["unresolved","display_name","account_name","username","phone","email","password","platform_id","url","website_url","admin_url","platform","ip_address","port","role","server","other"];
-const START_ID=257,END_ID=258,BYTE_OFFSET=1,MAX_BYTES=1536,CONFIDENCE_THRESHOLD=0.78;
+const START_ID=257,END_ID=258,BYTE_OFFSET=1,MAX_BYTES=1536,CONFIDENCE_THRESHOLD=0.55;
 let sessionPromise=null,session=null,lastError="";
 const utf8=new TextEncoder();
 function trimSpan(line,start,end){
