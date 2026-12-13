@@ -21,13 +21,8 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: android-apk-\${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   build-apk:
-    if: \${{ hashFiles('models/small_extractor.onnx.gz.b64') != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
