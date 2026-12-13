@@ -8,7 +8,10 @@ const utf8=new TextEncoder();
 function trimSpan(line,start,end){
  while(start<end&&/\s/.test(line[start]))start++;
  while(end>start&&/\s/.test(line[end-1]))end--;
- if(end-start>=2&&((line[start]==='"'&&line[end-1]==='"')||(line[start]==="'"&&line[end-1]==="'"))){start++;end--;}
+ if(end-start>=2){
+  const quote=line[start];
+  if((quote==='"'||quote==="'")&&line[end-1]===quote&&line.indexOf(quote,start+1)===end-1){start++;end--;}
+ }
  return{start,end,value:line.slice(start,end)};
 }
 function splitWithSpans(line){
