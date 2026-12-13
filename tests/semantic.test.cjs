@@ -20,7 +20,7 @@ test("extracts unknown labelled values in a pipe-delimited record",()=>{
  }
 });
 test("extracts unrecognized aliases while preserving known field labels",()=>{
- const candidates=engine.extractCandidates("Username: sample_user\\nAPI token: TokenExample77");
+ const candidates=engine.extractCandidates("Username: sample_user\nAPI token: TokenExample77");
  assert.equal(candidates.length,2);
  assert.equal(candidates[0].label,"Username");
  assert.equal(candidates[1].label,"API token");
